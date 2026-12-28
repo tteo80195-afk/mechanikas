@@ -87,6 +87,16 @@ export function padejejai(page, baze) {
   };
 }
 
+/** Atsako į programos patvirtinimo langą. */
+export async function atsakyti(page, mygtukas) {
+  const d = page.locator('dialog.patvirtinimas');
+  await d.waitFor();
+  await page.waitForTimeout(550); // žmogus pirma perskaito; greitesnis paspaudimas laikomas dvigubu bakstelėjimu
+  await d.getByRole('button', { name: mygtukas, exact: true }).click();
+  await d.waitFor({ state: 'detached' });
+  await page.waitForTimeout(450); // tiek pat laiko ignoruojamas antras bakstelėjimas į tą pačią vietą
+}
+
 export const poDienu = (n) => {
   const d = new Date(Date.now() + n * 864e5);
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Vilnius' }).format(d);

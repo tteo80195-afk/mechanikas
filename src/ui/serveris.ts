@@ -1,3 +1,4 @@
+import { patvirtinti } from './patvirtinti';
 import { ServerioPaslauga } from '../data/serveris';
 import { reikia } from '../domain/pagalbines';
 import { forma, type Ctx, type Vaizdas } from './bendri';
@@ -42,7 +43,7 @@ export async function serveris(ctx: Ctx): Promise<Vaizdas> {
         ctx.pranesti(kas.tiekejas ? `Prisijungta kaip ${kas.tiekejas.pavadinimas}.` : 'Byla pridėta.');
       });
       forma(ctx, el, '#pamirsti', async () => {
-        if (!confirm('Pamiršti visus raktus šioje naršyklėje? Be bylos rakto jos nebeatidarysite.')) return;
+        if (!(await patvirtinti('Pamiršti visus raktus šioje naršyklėje? Be bylos rakto jos nebeatidarysite.', 'Pamiršti raktus'))) return ctx.leistiKartoti();
         s!.atsijungti();
         await ctx.perpiesti(true);
       });

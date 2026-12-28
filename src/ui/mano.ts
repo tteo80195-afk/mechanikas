@@ -2,13 +2,14 @@
  * Savarankiška vairuotojo byla: veikia su bet kuriuo servisu. Visur aiškiai pasakoma,
  * kad tai vairuotojo įrašai, kurių servisas nepatvirtino. Niekas niekur nesiunčiama.
  */
+import { patvirtinti } from './patvirtinti';
 import {
   galiojantys, irasasPagalTipa, manoBusena, manoNuotraukos, manoSumos, pridetiIrasa, sukurtiManoByla, zinuteServisui,
   type Atsakymas, type Budas, type Kuras, type ManoByla, type ManoIrasas, type NaujasIrasas, type SenosDalysMan,
 } from '../domain/mano';
 import { DalykineKlaida, vietineData } from '../domain/pagalbines';
 import { eurai, skaitytiX100, skirtumoTekstas } from '../domain/pinigai';
-import { atsisiusti, data, forma, laikas, nuotraukos, type Ctx, type Vaizdas } from './bendri';
+import { atsisiusti, data, forma, laikas, nuotraukos, spausdinti, type Ctx, type Vaizdas } from './bendri';
 import { fotoLaukas, fotoVietos, irasytiNuotraukas } from './formos';
 import { html, type Html } from './html';
 
@@ -324,12 +325,15 @@ export async function manoBylaVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
         if (x?.tipas !== 'skambutis') return;
         const kas = `„${x.prase}“${x.sumaCt === undefined ? ' (kaina nepasakyta)' : `, papildomai ${eurai(x.sumaCt)}`}`;
         // Atšaukus klausimą, kitas paspaudimas yra sąmoningas, ne dvigubas bakstelėjimas.
-        if (!confirm(`${ats === 'sutikau' ? 'Įrašyti, kad SUTIKOTE su' : 'Įrašyti, kad NESUTIKOTE su'} ${kas}?`)) return ctx.leistiKartoti();
+        const gerai = ats === 'sutikau'
+          ? await patvirtinti(`Įrašyti, kad SUTIKOTE su ${kas}?`, 'Taip, sutikau')
+          : await patvirtinti(`Įrašyti, kad NESUTIKOTE su ${kas}?`, 'Taip, nesutikau');
+        if (!gerai) return ctx.leistiKartoti();
         await ctx.mano.atsakyti(b.id, f.dataset.atsakymas!, ats as 'sutikau' | 'nesutikau');
         await ctx.perpiesti();
       });
       forma(ctx, el, '[data-atsaukti]', async (_, f) => {
-        if (!confirm('Atšaukti šį įrašą? Jis liks matomas su žyma „atšaukta“, bet nebebus skaičiuojamas.')) return;
+        if (!(await patvirtinti('Atšaukti šį įrašą? Jis liks matomas su žyma „atšaukta“, bet nebebus skaičiuojamas.', 'Atšaukti įrašą'))) return ctx.leistiKartoti();
         await ctx.mano.atsaukti(b.id, f.dataset.atsaukti!);
         await ctx.perpiesti();
       });
@@ -399,7 +403,7 @@ export async function manoSuvestine(ctx: Ctx, id: string): Promise<Vaizdas> {
         m.disabled = false;
         m.textContent = 'Spausdinti / išsaugoti PDF';
       }, { once: true });
-      m.addEventListener('click', () => window.print());
+      m.addEventListener('click', () => spausdinti());
     },
   };
 }

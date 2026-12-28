@@ -1,6 +1,6 @@
 // Kraštiniai atvejai 360×640 ekrane (ne „laimingas“ kelias).
 import assert from 'node:assert/strict';
-import { irasuSkaicius, padejejai, paleisti, poDienu } from './bendra.mjs';
+import { irasuSkaicius, padejejai, paleisti, poDienu, atsakyti } from './bendra.mjs';
 
 const t = await paleisti(4174);
 const page = await t.naujasLangas();
@@ -69,9 +69,8 @@ try {
   assert.ok(spalva[0] > 240 && spalva[1] > 240, `permatomas fonas turi būti baltas, o yra ${spalva}`);
 
   // Atšaukimas prašo patvirtinimo
-  page.once('dialog', (d) => d.dismiss());
   await h.mygtukas('Atšaukti užklausą').click();
-  await page.waitForTimeout(300);
+  await atsakyti(page, 'Ne, grįžti');
   await h.tekstas('Laukia sąmatos');
 
   // Dalių tiekėjas mato savo pasiūlymą

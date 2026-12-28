@@ -154,7 +154,20 @@ export function zurnalas(b: Byla): Html {
     html`<li><small>${laikas(z.laikas)} · ${KAS[z.kas]}</small>${z.tekstas}</li>`)}</ol>`;
 }
 
+/** Privati peržiūra rodoma ribotame rėmelyje: ten spausdinti ir atsisiųsti neleidžiama. */
+export const PERZIURA = import.meta.env.VITE_PERZIURA === '1';
+const negalima = () => dispatchEvent(new CustomEvent('perziura-negalima'));
+
+export function spausdinti(): void {
+  if (PERZIURA) negalima();
+  else window.print();
+}
+
 export function atsisiusti(vardas: string, turinys: string, tipas: string): void {
+  if (PERZIURA) {
+    negalima();
+    return;
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([turinys], { type: tipas }));
   a.download = vardas;

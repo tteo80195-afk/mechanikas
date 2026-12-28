@@ -1,7 +1,7 @@
 // Savarankiška vairuotojo byla: nuo pradžios ekrano iki suvestinės, be jokio serviso programoje.
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
-import { paleisti, padejejai, prieinamumas } from './bendra.mjs';
+import { paleisti, padejejai, prieinamumas, atsakyti } from './bendra.mjs';
 
 const EKRANAI = new URL('./ekranai/', import.meta.url).pathname;
 await mkdir(EKRANAI, { recursive: true });
@@ -64,12 +64,16 @@ try {
   await sf.getByRole('button', { name: 'Įrašyti siūlymą' }).click();
   await tekstas('Neatsakytų siūlymų: 1.');
   // Sutikimas vienu netyčiniu bakstelėjimu neįrašomas
-  page.once('dialog', (d) => d.dismiss());
-  await page.getByRole('button', { name: 'Sutinku', exact: true }).click();
+  const langas = page.locator('dialog.patvirtinimas');
+  await page.getByRole('button', { name: 'Sutinku', exact: true }).dblclick();
   await page.waitForTimeout(300);
+  assert.equal(await langas.count(), 1, 'dvigubas bakstelėjimas neturi atsakyti už vairuotoją');
+  await prieinamumas(page, 'patvirtinimo langas');
+  await atsakyti(page, 'Ne, grįžti');
   await tekstas('Neatsakytų siūlymų: 1.');
-  page.once('dialog', (d) => { assert.match(d.message(), /SUTIKOTE su „Keisti priekinius diskus“, papildomai 80,00/); d.accept(); });
   await page.getByRole('button', { name: 'Sutinku', exact: true }).click();
+  assert.match(await langas.innerText(), /SUTIKOTE su „Keisti priekinius diskus“, papildomai 80,00/);
+  await atsakyti(page, 'Taip, sutikau');
   await page.locator('[data-atsakymas]').waitFor({ state: 'detached' });
   const zinute = page.locator('.zinute', { has: page.locator('textarea') }).first();
   await zinute.locator('summary').click();
@@ -115,8 +119,8 @@ try {
   await tekstas('Telefonas buvo: „+370 600 00000“');
 
   // Klaidingas įrašas atšaukiamas, bet lieka matomas ir nebeskaičiuojamas
-  page.once('dialog', (d) => d.accept());
   await page.locator('article', { hasText: 'Prašoma sumokėti' }).getByRole('button', { name: /atšaukti/ }).click();
+  await atsakyti(page, 'Atšaukti įrašą');
   await tekstas('Atšaukta');
   assert.equal(await page.locator('.palyginimas').count(), 0);
   await atskleisti('Gavau sąskaitą');

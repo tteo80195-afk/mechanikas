@@ -1,7 +1,7 @@
 import { galiojanti, trumpesneUzZadeta } from '../domain/byla';
 import { eurai, skirtumoTekstas, suma } from '../domain/pinigai';
 import {
-  data, eiluciuSarasas, garantijaZodziais, kreipinioEiga, laikas, nuotraukos, SENOS_DALYS, SPEC, sumuJuosta, VAIDMUO, zurnalas, type Ctx, type Vaizdas,
+  data, eiluciuSarasas, garantijaZodziais, kreipinioEiga, laikas, nuotraukos, SENOS_DALYS, SPEC, spausdinti, sumuJuosta, VAIDMUO, zurnalas, type Ctx, type Vaizdas,
 } from './bendri';
 import { html } from './html';
 
@@ -77,7 +77,7 @@ export async function suvestine(ctx: Ctx, id: string, kaipTiekejas = false): Pro
         m.disabled = false;
         m.textContent = 'Spausdinti / išsaugoti PDF';
       }, { once: true });
-      m.addEventListener('click', () => window.print());
+      m.addEventListener('click', () => spausdinti());
     },
   };
 }

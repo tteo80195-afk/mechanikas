@@ -74,7 +74,6 @@ try {
 
   await eiti(`#/klientas/byla/${id}`);
   await ekranas('pakeitimas-klientui');
-  page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: /^Patvirtinu/ }).click();
   await page.locator('[name=ats]').first().waitFor({ state: 'detached' });
 

@@ -1,3 +1,4 @@
+import { patvirtinti } from './patvirtinti';
 import { MIESTAI } from '../domain/atranka';
 import { iKopija, skaitytiKopija } from '../data/atsargine';
 import {
@@ -388,12 +389,12 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
         await ctx.perpiesti();
       });
       forma(ctx, el, '#kreipinio-uzdarymas', async (_, f) => {
-        if (!confirm('Uždaryti kreipinį?')) return;
+        if (!(await patvirtinti('Uždaryti kreipinį?', 'Uždaryti'))) return ctx.leistiKartoti();
         await ctx.p.uzdarytiGarantini(b.id, f.dataset.kreipinys!);
         await ctx.perpiesti();
       });
       forma(ctx, el, '#atsaukti', async () => {
-        if (!confirm('Atšaukti užklausą? Atkurti jos nebus galima.')) return;
+        if (!(await patvirtinti('Atšaukti užklausą? Atkurti jos nebus galima.', 'Atšaukti užklausą'))) return ctx.leistiKartoti();
         await ctx.p.atsaukti(b.id);
         await ctx.perpiesti();
       });

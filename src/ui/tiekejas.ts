@@ -1,3 +1,4 @@
+import { atmintine } from './atmintine';
 import { atstumasKm, galiTeiktiSamata, matoLentoje, MIESTAI } from '../domain/atranka';
 import { arGalioja, atviraGarantija, galiojanti, irasytiIrodymus, siulytiPakeitima, trukstaIrodymu, vertintiPakeitima } from '../domain/byla';
 import { DalykineKlaida, reikia, vietineData } from '../domain/pagalbines';
@@ -22,7 +23,7 @@ async function dabartinis(ctx: Ctx): Promise<{ visi: Tiekejas[]; t: Tiekejas }> 
     return { visi: [t], t };
   }
   const visi = await ctx.p.tiekejai();
-  return { visi, t: visi.find((x) => x.id === localStorage.getItem(RAKTAS)) ?? visi.find((x) => x.id === 'demo-servisas') ?? visi[0]! };
+  return { visi, t: visi.find((x) => x.id === atmintine.getItem(RAKTAS)) ?? visi.find((x) => x.id === 'demo-servisas') ?? visi[0]! };
 }
 
 function parinkiklis(visi: Tiekejas[], t: Tiekejas): Html {
@@ -35,7 +36,7 @@ function parinkiklis(visi: Tiekejas[], t: Tiekejas): Html {
 
 function susietiParinkikli(ctx: Ctx, el: HTMLElement): void {
   el.querySelector<HTMLSelectElement>('[data-tiekejas]')?.addEventListener('change', (e) => {
-    localStorage.setItem(RAKTAS, (e.target as HTMLSelectElement).value);
+    atmintine.setItem(RAKTAS, (e.target as HTMLSelectElement).value);
     ctx.isvalytiPranesima();
     void ctx.perpiesti(true);
   });
@@ -204,7 +205,7 @@ export async function servisas(ctx: Ctx): Promise<Vaizdas> {
           miestas: tekstas(d, 'miestas'), spindulysKm: Number(tekstas(d, 'spindulys')),
           specializacijos: d.getAll('spec') as Specializacija[],
         });
-        localStorage.setItem(RAKTAS, n.id);
+        atmintine.setItem(RAKTAS, n.id);
         ctx.pranesti('Tiekėjas įregistruotas (be žymos „patikrinta“).');
         await ctx.perpiesti();
         window.scrollTo(0, 0);

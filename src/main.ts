@@ -10,7 +10,9 @@ import type { Komandos } from './app/komandos';
 import { ServerioPaslauga } from './data/serveris';
 import { REZIMAS, serveris } from './ui/serveris';
 import { islaikytiIvestis } from './ui/islaikymas';
-import { ikeltiNuotraukas, type Ctx, type Vaizdas } from './ui/bendri';
+import { atmintine } from './ui/atmintine';
+import { ikeltiNuotraukas, PERZIURA, type Ctx, type Vaizdas } from './ui/bendri';
+import { patvirtinti } from './ui/patvirtinti';
 import { html } from './ui/html';
 import { apie } from './ui/apie';
 import { bylosVaizdas, naujas, pradzia } from './ui/klientas';
@@ -41,7 +43,7 @@ const MARSRUTAI: [RegExp, (ctx: Ctx, id: string) => Promise<Vaizdas>][] = [
 
 async function paleisti(): Promise<void> {
   const saknis = document.getElementById('app')!;
-  const serveryje = localStorage.getItem(REZIMAS) === 'serveris' ? new ServerioPaslauga(localStorage) : undefined;
+  const serveryje = atmintine.getItem(REZIMAS) === 'serveris' ? new ServerioPaslauga(localStorage) : undefined;
   // Vietinė saugykla reikalinga ir serverio režime: vairuotojo savarankiškos bylos į serverį nesiunčiamos.
   let saugykla: Saugykla & Atkuriama & ManoSaugykla;
   let laikina = false;
@@ -149,7 +151,8 @@ async function paleisti(): Promise<void> {
         ${v.skirtukas !== 'pradzia' && html`<button type="button" class="atnaujinti" data-atnaujinti>Atnaujinti</button>`}
       </header>
       <aside class="prototipas" aria-label="Apie prototipą">${serveryje ? 'Prototipas: serverio režimas (vietinis API).'
-        : `Prototipas: duomenys tik šioje naršyklėje${laikina ? ' ir dings uždarius (saugykla neprieinama)' : ''}.`} DEMO tiekėjai išgalvoti.</aside>
+        : `Prototipas: duomenys tik šioje naršyklėje${laikina ? ' ir dings uždarius (saugykla neprieinama)' : ''}.`} DEMO tiekėjai išgalvoti.
+        ${PERZIURA && 'Privati peržiūra: čia neveikia spausdinimas, atsisiuntimas, įdiegimas ir darbas be ryšio.'}</aside>
       <main>${v.turinys}
         ${hash === '#/klientas' && vietine ? html`<footer>
           <button class="nuoroda" id="isvalyti">Ištrinti visus šios naršyklės duomenis</button></footer>` : ''}
@@ -167,10 +170,12 @@ async function paleisti(): Promise<void> {
     }
     v.susieti?.(main);
     main.querySelector('#isvalyti')?.addEventListener('click', () => {
-      if (!confirm('Ištrinti visas bylas ir nuotraukas šioje naršyklėje? Atkurti nebus galima.')) return;
-      const r = indexedDB.deleteDatabase(DB);
-      r.onsuccess = r.onblocked = () => location.reload();
-      localStorage.removeItem('mechanikas.tiekejas');
+      void patvirtinti('Ištrinti visas bylas ir nuotraukas šioje naršyklėje? Atkurti nebus galima.', 'Ištrinti viską').then((taip) => {
+        if (!taip) return;
+        const r = indexedDB.deleteDatabase(DB);
+        r.onsuccess = r.onblocked = () => location.reload();
+        atmintine.removeItem('mechanikas.tiekejas');
+      });
     });
     window.scrollTo(0, naujasPuslapis ? 0 : y);
     // Perėjus į kitą vaizdą ekrano skaitytuvas perskaito antraštę, o klaviatūra tęsia nuo pradžios.
@@ -212,6 +217,7 @@ async function paleisti(): Promise<void> {
   document.addEventListener('visibilitychange', () => atnaujinti('auto'));
   addEventListener('focus', () => atnaujinti('auto'));
 
+  addEventListener('perziura-negalima', () => ctx.pranesti('Privačioje peržiūroje tai neveikia.'));
   addEventListener('hashchange', () => {
     perejimai++;
     renkamasiFaila = false;
@@ -219,7 +225,7 @@ async function paleisti(): Promise<void> {
     void piesti(true);
   });
   await piesti(true);
-  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  if (import.meta.env.PROD && !PERZIURA && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch((e) => console.warn(e.message));
   }
 }

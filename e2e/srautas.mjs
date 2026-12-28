@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
-import { prieinamumas } from './bendra.mjs';
+import { prieinamumas, atsakyti } from './bendra.mjs';
 
 const EKRANAI = new URL('./ekranai/', import.meta.url).pathname;
 await mkdir(EKRANAI, { recursive: true });
@@ -305,14 +305,14 @@ try {
   await prieinamumas(page, 'garantinis: klientas');
   await patikrintiPloti('garantinis');
   await ekranas('klientas-garantinis', true);
-  page.once('dialog', (d) => d.accept());
   await mygtukas('Problema išspręsta').click();
+  await atsakyti(page, 'Uždaryti');
   await tekstas('Uždarytas');
 
   // Duomenų ištrynimas
   await eiti('#/klientas');
-  page.once('dialog', (d) => d.accept());
   await page.locator('#isvalyti').click();
+  await atsakyti(page, 'Ištrinti viską');
   await page.getByText('Bandomasis').first().waitFor({ state: 'detached' });
   await tekstas('DEMO užklausa');
 
