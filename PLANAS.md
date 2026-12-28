@@ -68,6 +68,8 @@ Pirmame etape paruošiamos tik sąsajos ir aprašas `docs/INTEGRACIJOS.md`:
 - [x] Serverio ir sąsajos saugumo bei prieinamumo patikros
 - [x] Vairuotojo savarankiška byla: veikia su bet kuriuo servisu
 - [x] Sąmatų palyginimas (be „geriausios“), senų dalių susigrąžinimas, žadėta garantija sąmatoje
+- [x] Neišsiųsta forma išlieka pereinant tarp vaizdų (atmintyje, iki puslapio perkrovimo)
+- [x] Patikrinta: du skirtukai, 8 didelės nuotraukos viename įraše, pilna saugykla (`e2e/patvarumas.mjs`)
 
 ## Prototipo sprendimai (pakeiskite, jei netinka)
 

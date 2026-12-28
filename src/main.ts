@@ -9,7 +9,8 @@ import { ManoPaslauga } from './app/mano';
 import type { Komandos } from './app/komandos';
 import { ServerioPaslauga } from './data/serveris';
 import { REZIMAS, serveris } from './ui/serveris';
-import { islaikytiIvestis } from './ui/islaikymas';
+import { kauptiNuotraukas, nustatytiFailus } from './ui/formos';
+import { atrakinti, islaikytiIvestis, surasyta, turiJuodrasti } from './ui/islaikymas';
 import { atmintine } from './ui/atmintine';
 import { ikeltiNuotraukas, PERZIURA, type Ctx, type Vaizdas } from './ui/bendri';
 import { patvirtinti } from './ui/patvirtinti';
@@ -67,6 +68,14 @@ async function paleisti(): Promise<void> {
   let piesiama = 0;
   let renkamasiFaila = false;
   let parodyta = '';
+  let rodomas: string | undefined; // vaizdas, kuris dabar ekrane (žr. raktas)
+  /** Vaizdas atpažįstamas pagal adresą ir tai, kieno vardu žiūrima: vieno tiekėjo juodraštis nepatenka kitam. */
+  const raktas = (adresas: string, main: Element | null) =>
+    `${adresas || '#/'} ${main?.querySelector<HTMLElement>('[data-kas]')?.dataset.kas ?? ''}`;
+  // Išėjus iš vaizdo su neišsiųsta įvestimi, jis atidedamas ir grįžus įvestis atkuriama (tik kol puslapis neperkrautas).
+  const juodrasciai = new Map<string, HTMLElement>();
+  /** Surašyta formose, kurių nebeliko (pvz., kitame lange jau įrašyta): rodoma, kol vartotojas uždaro. */
+  const neirasyta = new Map<string, string[]>();
   // Antras bakstelėjimas į tą pačią vietą pataikytų į mygtuką, atsiradusį po pirmojo.
   let siuntimas = { laikas: -Infinity, x: 0, y: 0 };
   const ctx: Ctx = {
@@ -74,6 +83,31 @@ async function paleisti(): Promise<void> {
     mano,
     serveris: serveryje,
     kopijos: saugykla,
+    laikina,
+    issiusta(forma, adresas) {
+      const vaizdas = raktas(adresas, forma.closest('main'));
+      const pasirinkiklis = `form#${forma.id}`;
+      const atidetas = juodrasciai.get(vaizdas);
+      atidetas?.querySelector<HTMLElement>(pasirinkiklis)?.setAttribute('data-baigta', '1');
+      if (atidetas && !turiJuodrasti(atidetas)) juodrasciai.delete(vaizdas);
+      // Įrašymo metu grįžus į tą patį vaizdą, jame yra užrakinta formos kopija – ją reikia išvalyti.
+      const kopija = rodomas === vaizdas ? saknis.querySelector<HTMLElement>(`${pasirinkiklis}[data-kopija]`) : null;
+      if (!kopija || kopija === forma) return;
+      kopija.dataset.baigta = '1';
+      void piesti(false);
+    },
+    nepavyko(forma, adresas) {
+      const vaizdas = raktas(adresas, forma.closest('main'));
+      const pasirinkiklis = `form#${forma.id}[data-kopija]`;
+      const ekrane = rodomas === vaizdas ? saknis.querySelector<HTMLElement>(pasirinkiklis) : null;
+      const atidetas = juodrasciai.get(vaizdas);
+      const atideta = atidetas?.querySelector<HTMLElement>(pasirinkiklis);
+      if (ekrane) atrakinti(ekrane);
+      if (atideta) atrakinti(atideta);
+      // Formos niekur nebeliko – surašyta parodoma tekstu, kad neprapultų.
+      if (!ekrane && !atideta && !atidetas?.contains(forma)) neirasyta.set(vaizdas, [...(neirasyta.get(vaizdas) ?? []), ...surasyta(forma)]);
+      if (rodomas === vaizdas) void piesti(false);
+    },
     eiti: (h, pakeisti) => {
       if (pakeisti) location.replace(new URL(h, location.href).href);
       else location.hash = h;
@@ -120,6 +154,7 @@ async function paleisti(): Promise<void> {
     const hash = location.hash || '#/';
     const rasta = MARSRUTAI.find(([r]) => r.test(hash));
     let v: Vaizdas;
+    let pavyko = true;
     try {
       const [r, vaizdas] = rasta ?? MARSRUTAI[0]!;
       v = await vaizdas(ctx, hash.match(r)?.[1] ?? '');
@@ -129,6 +164,7 @@ async function paleisti(): Promise<void> {
         ctx.pranesti(e instanceof Error ? e.message : String(e));
         return;
       }
+      pavyko = false;
       v = {
         skirtukas: 'klientas', antraste: 'Nepavyko atidaryti', atgal: '#/klientas',
         turinys: html`<p class="klaida">${e instanceof Error ? e.message : String(e)}</p>`,
@@ -144,7 +180,15 @@ async function paleisti(): Promise<void> {
     }
     parodyta = turinys;
     const y = window.scrollY;
-    const sena = naujasPuslapis || svarus ? null : saknis.querySelector<HTMLElement>('main');
+    const esama = saknis.querySelector<HTMLElement>('main');
+    const buves = svarus ? undefined : rodomas;
+    if (svarus) {
+      // Pasikeitė duomenys ar tapatybė – senos įvesties perkelti nebegalima.
+      // Vairuotojo vietinės bylos nuo tapatybės nepriklauso, todėl jų juodraščiai lieka.
+      for (const zemelapis of [juodrasciai, neirasyta]) {
+        for (const h of zemelapis.keys()) if (!h.startsWith('#/mano')) zemelapis.delete(h);
+      }
+    }
     const skirtukas = (id: Vaizdas['skirtukas'], t: string) =>
       html`<a href="#/${id}" ${v.skirtukas === id ? html`aria-current="page"` : ''}>${t}</a>`;
     saknis.innerHTML = html`
@@ -163,7 +207,32 @@ async function paleisti(): Promise<void> {
       <nav class="apacia">${skirtukas('klientas', 'Klientas')}${skirtukas('lenta', 'Darbų lenta')}${skirtukas('servisas', 'Servisas')}</nav>`.s;
     document.title = `${v.antraste} – Mechanikas`;
     const main = saknis.querySelector<HTMLElement>('main')!;
-    if (sena) islaikytiIvestis(sena, main);
+    const vaizdas = pavyko ? raktas(hash, main) : undefined;
+    rodomas = vaizdas;
+    if (esama && buves !== undefined && buves !== vaizdas) {
+      if (turiJuodrasti(esama)) juodrasciai.set(buves, esama);
+      else juodrasciai.delete(buves);
+    }
+    if (vaizdas !== undefined) {
+      const tasPats = buves === vaizdas;
+      const sena = tasPats ? esama : juodrasciai.get(vaizdas);
+      juodrasciai.delete(vaizdas);
+      if (sena) {
+        const dingo = islaikytiIvestis(sena, main, !tasPats);
+        if (dingo.length) neirasyta.set(vaizdas, [...(neirasyta.get(vaizdas) ?? []), ...dingo]);
+      }
+    }
+    const prarasta = vaizdas === undefined ? undefined : neirasyta.get(vaizdas);
+    if (prarasta) {
+      main.insertAdjacentHTML('afterbegin', html`<div class="korta svarbu" role="alert" data-neirasyta>
+        <p><b>Neįrašyta.</b> Pradėtos pildyti formos nebėra. Buvote surašę:</p>
+        <p class="neirasyta">${prarasta.join('\n')}</p>
+        <button type="button" class="mygtukas pilnas antrinis" data-supratau>Supratau</button></div>`.s);
+      main.querySelector('[data-supratau]')!.addEventListener('click', (e) => {
+        neirasyta.delete(vaizdas!);
+        (e.target as HTMLElement).closest('[data-neirasyta]')!.remove();
+      });
+    }
     if (v.atgalIstorija) {
       saknis.querySelector('.atgal')?.addEventListener('click', (e) => {
         if (!perejimai) return;
@@ -175,6 +244,8 @@ async function paleisti(): Promise<void> {
     main.querySelector('#isvalyti')?.addEventListener('click', () => {
       void patvirtinti('Ištrinti visas bylas ir nuotraukas šioje naršyklėje? Atkurti nebus galima.', 'Ištrinti viską').then((taip) => {
         if (!taip) return;
+        juodrasciai.clear();
+        saknis.innerHTML = '';
         const r = indexedDB.deleteDatabase(DB);
         r.onsuccess = r.onblocked = () => location.reload();
         atmintine.removeItem('mechanikas.tiekejas');
@@ -215,7 +286,20 @@ async function paleisti(): Promise<void> {
   // Jei tarp paspaudimų kažkas įrašyta ar pasirinkta, tai nebe atsitiktinis antras bakstelėjimas.
   saknis.addEventListener('input', () => { siuntimas.laikas = -Infinity; });
   const failasParinktas = () => { renkamasiFaila = false; };
-  saknis.addEventListener('change', failasParinktas);
+  saknis.addEventListener('change', (e) => {
+    failasParinktas();
+    kauptiNuotraukas(e.target);
+  });
+  saknis.addEventListener('click', (e) => {
+    const valyti = (e.target as HTMLElement).closest('[data-valyti-foto]');
+    const laukas = valyti?.closest('.foto-ivestis')?.querySelector<HTMLInputElement>('input[type=file]');
+    if (laukas) nustatytiFailus(laukas, []);
+  });
+  // Perkraunant ar uždarant puslapį atidėta įvestis dingtų – naršyklė (kur leidžia) paklaus.
+  addEventListener('beforeunload', (e) => {
+    const main = saknis.querySelector('main');
+    if (juodrasciai.size || neirasyta.size || (main && turiJuodrasti(main)) || document.querySelector('.uzdanga')) e.preventDefault();
+  });
   saknis.addEventListener('cancel', failasParinktas, true);
   document.addEventListener('visibilitychange', () => atnaujinti('auto'));
   addEventListener('focus', () => atnaujinti('auto'));

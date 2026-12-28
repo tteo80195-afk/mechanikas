@@ -18,4 +18,7 @@ export type Komandos = Pick<
   | 'atsakytiIPakeitima' | 'irasytiIrodymus' | 'uzbaigti' | 'nurodytiSumoketaSuma' | 'atsaukti'
   | 'prasytiAntrosNuomones' | 'pateiktiNuomone' | 'pasiulytiDali' | 'palikti' | 'atsakyti' | 'registruotiTiekeja' | 'istrintiDuomenis'
   | 'pranestiGarantini' | 'atsakytiGarantini' | 'papildytiGarantini' | 'uzdarytiGarantini'
->;
+> & {
+  /** Tik naršyklės režime: ištrina ką tik įkeltas, bet į jokią bylą nepatekusias nuotraukas. */
+  trintiNepanaudotas?(ids: string[]): Promise<void>;
+};

@@ -18,6 +18,8 @@ export interface Saugykla {
   nuotrauka(id: string): Promise<Nuotrauka | undefined>;
   /** Nuotraukos – įrodymai: nekeičiamos ir trinamos tik kartu su kliento duomenimis. */
   pridetiNuotrauka(n: Nuotrauka): Promise<void>;
+  /** Neprivaloma: tik niekur nepanaudotoms nuotraukoms (po nepavykusio įrašymo). */
+  salintiNuotraukas?(ids: string[]): Promise<void>;
   /** Kliento prašymu ištrina visą bylą ir jos nuotraukas. Versija tikrinama kaip įrašant. */
   trintiByla(byla: Byla): Promise<void>;
   /** Pakeičia bylą nuasmeninta (ir jos žurnalą) bei ištrina nurodytas nuotraukas. */
@@ -28,13 +30,14 @@ export interface Saugykla {
 export interface ManoSaugykla extends Pick<Saugykla, 'nuotrauka' | 'pridetiNuotrauka'> {
   manoBylos(): Promise<ManoByla[]>;
   manoByla(id: string): Promise<ManoByla | undefined>;
-  issaugotiManoByla(b: ManoByla): Promise<ManoByla>;
+  /** Byla ir naujos jos nuotraukos įrašomos kartu: arba viskas, arba niekas (pvz., pilna saugykla). */
+  issaugotiManoByla(b: ManoByla, naujos?: Nuotrauka[]): Promise<ManoByla>;
   /** Ištrina bylą ir jos nuotraukas. */
   trintiManoByla(b: ManoByla): Promise<void>;
 }
 
 export class VersijosKonfliktas extends PasenesVaizdas {
   constructor() {
-    super('Byla ką tik buvo pakeista kitame lange. Atnaujinkite puslapį ir bandykite dar kartą.');
+    super('Byla ką tik buvo pakeista kitame lange. Peržiūrėkite ir bandykite dar kartą.');
   }
 }

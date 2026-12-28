@@ -9,7 +9,7 @@ import { ics } from '../integrations/ics';
 import {
   atsisiusti, busena, DALIES_TIPAS, data, eiluciuSarasas, faktaiTrumpai, forma, garantijaZodziais, kreipinioEiga, laikas, nuotraukos, SENOS_DALYS, SPEC,
   sumuJuosta, tekstas, tiekejoVardas, VAIDMUO, type Ctx, type Vaizdas, laisvas } from './bendri';
-import { eiluciuRedaktorius, fotoLaukas, fotoVietos, irasytiNuotraukas, skaitytiEilutes, susietiRedaktoriu } from './formos';
+import { eiluciuRedaktorius, fotoLaukas, fotoVietos, skaitytiEilutes, suNuotraukomis, susietiRedaktoriu } from './formos';
 import { html, type Html } from './html';
 
 const RAKTAS = 'mechanikas.tiekejas';
@@ -37,7 +37,8 @@ function susietiParinkikli(ctx: Ctx, el: HTMLElement): void {
   el.querySelector<HTMLSelectElement>('[data-tiekejas]')?.addEventListener('change', (e) => {
     atmintine.setItem(RAKTAS, (e.target as HTMLSelectElement).value);
     ctx.isvalytiPranesima();
-    void ctx.perpiesti(true);
+    // Kito tiekėjo formoms įvestis neperkeliama (data-kas), o vairuotojo juodraščiai lieka.
+    void ctx.perpiesti();
   });
 }
 
@@ -328,7 +329,7 @@ export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
           priezastis: tekstas(d, 'priezastis'), eilutes: skaitytiEilutes(f), pabaigosData: tekstas(d, 'pabaiga'),
         };
         siulytiPakeitima(b, t.id, { ...n, nuotraukos: fotoVietos(f, 'foto') }, new Date()); // patikra prieš įrašant nuotraukas
-        await ctx.p.siulytiPakeitima(b.id, t.id, { ...n, nuotraukos: await irasytiNuotraukas(ctx.p, f, 'foto') });
+        await suNuotraukomis(ctx.p, f, ['foto'], ([foto]) => ctx.p.siulytiPakeitima(b.id, t.id, { ...n, nuotraukos: foto! }));
         await ctx.perpiesti();
         window.scrollTo(0, 0);
       });
@@ -341,20 +342,22 @@ export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
           daliuNumeriai: Object.fromEntries(g.eilutes.map((e) => [e.id, tekstas(d, `nr-${e.id}`)])),
         };
         irasytiIrodymus(b, t.id, { ...n, pries: [], po: [] }, new Date()); // patikra prieš įrašant nuotraukas
-        await ctx.p.irasytiIrodymus(b.id, t.id, {
-          ...n, pries: await irasytiNuotraukas(ctx.p, f, 'pries'), po: await irasytiNuotraukas(ctx.p, f, 'po'),
-        });
+        await suNuotraukomis(ctx.p, f, ['pries', 'po'], ([pries, po]) =>
+          ctx.p.irasytiIrodymus(b.id, t.id, { ...n, pries: pries!, po: po! }));
         ctx.pranesti('Įrodymai išsaugoti.');
         await ctx.perpiesti();
       });
       const sumosLaukas = el.querySelector<HTMLInputElement>('#uzbaigti [name=suma]');
-      sumosLaukas?.addEventListener('input', () => {
+      const palyginti = () => {
+        if (!sumosLaukas) return;
         const s = skaitytiX100(sumosLaukas.value);
         const virsija = s !== null && s > g.sumaCt;
         const p = el.querySelector('#lyginimas')!;
         p.className = 'palyginimas blogai';
         p.textContent = virsija ? `Viršija patvirtintą ${eurai(s - g.sumaCt)}. Pirma siųskite pakeitimą patvirtinti, kitaip tai bus matoma byloje ir faktuose.` : '';
-      });
+      };
+      sumosLaukas?.addEventListener('input', palyginti);
+      palyginti(); // sugrąžinus neišsiųstą sumą perspėjimas turi būti matomas iš karto
       forma(ctx, el, '#uzbaigti', async (d) => {
         const galutineSumaCt = skaitytiX100(tekstas(d, 'suma'));
         if (galutineSumaCt === null) throw new DalykineKlaida('Įrašykite galutinę sumą.');

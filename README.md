@@ -27,6 +27,8 @@ nuotraukas, galutinės sumos palyginimą, garantiją ir suvestinę ginčui. Plan
 - visas remonto bylos kelias: gedimas → sąmata → patvirtinimas → pakeitimai su nuotrauka → įrodymai → užbaigimas →
   garantija → garantinis kreipinys → suvestinė ginčui;
 - antra nuomonė, dalių pasiūlymai, faktai apie tiekėją iš užbaigtų darbų;
+- pusiau užpildyta forma išlieka nuėjus į kitą vaizdą ir grįžus; nepavykus įrašyti (pvz., pilna saugykla), tai pasakoma,
+  o įvestis ir nuotraukos lieka formoje. Uždarius ar perkrovus puslapį neišsiųsta forma dingsta;
 - žyma „Laukia jūsų patvirtinimo“ pradžios ekrane, sąraše ir byloje;
 - įdiegiama telefone ir naršyklės režimu veikia be ryšio;
 - kliento duomenų atsisiuntimas, trynimas ar nuasmeninimas, atsarginė kopija;

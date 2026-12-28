@@ -8,8 +8,36 @@ import { html, type Html } from './html';
 /* ---------- Nuotraukos ---------- */
 
 export function fotoLaukas(vardas: string, pavadinimas: string): Html {
-  return html`<label class="foto-laukas">${pavadinimas}
-    <input type="file" name="${vardas}" accept="image/*" multiple></label>`;
+  return html`<div class="foto-ivestis"><label class="foto-laukas">${pavadinimas}
+    <input type="file" name="${vardas}" accept="image/*" multiple></label>
+    <p class="foto-pasirinkta" role="status" hidden><span></span>
+      <button type="button" class="nuoroda" data-valyti-foto>Pašalinti pasirinktas</button></p></div>`;
+}
+
+const pasirinkta = new WeakMap<HTMLInputElement, File[]>();
+
+export function nustatytiFailus(i: HTMLInputElement, failai: File[]): void {
+  if (typeof DataTransfer !== 'function') return;
+  const dt = new DataTransfer();
+  failai.forEach((f) => dt.items.add(f));
+  i.files = dt.files;
+  pasirinkta.set(i, failai);
+  const p = i.closest('.foto-ivestis')?.querySelector<HTMLElement>('.foto-pasirinkta');
+  if (!p) return;
+  p.hidden = !failai.length;
+  p.querySelector('span')!.textContent = `Pasirinkta nuotraukų: ${failai.length}.`;
+}
+
+/**
+ * Telefone kiekvienas naujas pasirinkimas pakeičia ankstesnį – anksčiau nufotografuota dingtų be įspėjimo.
+ * Todėl nuotraukos kaupiamos, o pašalinti galima tik atskiru mygtuku.
+ */
+export function kauptiNuotraukas(t: EventTarget | null): void {
+  if (!(t instanceof HTMLInputElement) || !t.matches('.foto-laukas input[type=file]')) return;
+  const raktas = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
+  const buvo = pasirinkta.get(t) ?? [];
+  const jau = new Set(buvo.map(raktas));
+  nustatytiFailus(t, [...buvo, ...Array.from(t.files ?? []).filter((f) => !jau.has(raktas(f)))]);
 }
 
 /** Sumažina iki 1280 px JPEG, kad tilptų naršyklės saugykloje. */
@@ -25,18 +53,36 @@ async function sumazinti(failas: File): Promise<string> {
   g.fillStyle = '#fff'; // kitaip permatomas fonas JPEG faile tampa juodas
   g.fillRect(0, 0, c.width, c.height);
   g.drawImage(bmp, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.75);
+  const url = c.toDataURL('image/jpeg', 0.75);
+  // Kelios didelės nuotraukos iš eilės telefone gali pritrūkti atminties, todėl atlaisvinama iš karto.
+  bmp.close();
+  c.width = 0;
+  return url;
 }
 
-export async function irasytiNuotraukas(p: Pick<Komandos, 'nuotrauka'>, f: HTMLFormElement, vardas: string): Promise<string[]> {
+/** Perskaito ir sumažina visas pasirinktas – sugedęs failas nepalieka saugykloje pusės rinkinio. */
+export async function paruostiNuotraukas(f: HTMLFormElement, vardas: string): Promise<string[]> {
   const failai = Array.from(f.querySelector<HTMLInputElement>(`input[name="${vardas}"]`)?.files ?? []);
   if (failai.length > 8) throw new DalykineKlaida('Vienu kartu – ne daugiau kaip 8 nuotraukos.');
-  // Pirma perskaitomos visos – sugedęs failas nepalieka saugykloje pusės rinkinio.
   const sumazintos: string[] = [];
   for (const failas of failai) sumazintos.push(await sumazinti(failas));
-  const ids: string[] = [];
-  for (const url of sumazintos) ids.push(await p.nuotrauka(url));
-  return ids;
+  return sumazintos;
+}
+
+/** Įrašas su nuotraukomis: jei įrašyti nepavyksta, nuotraukos nelieka be paskirties užimti vietos. */
+export async function suNuotraukomis<T>(
+  p: Pick<Komandos, 'nuotrauka' | 'trintiNepanaudotas'>, f: HTMLFormElement, vardai: string[], rasyti: (ids: string[][]) => Promise<T>,
+): Promise<T> {
+  const paruostos: string[][] = [];
+  for (const v of vardai) paruostos.push(await paruostiNuotraukas(f, v));
+  const ids: string[][] = paruostos.map(() => []);
+  try {
+    for (const [n, grupe] of paruostos.entries()) for (const url of grupe) ids[n]!.push(await p.nuotrauka(url));
+    return await rasyti(ids);
+  } catch (e) {
+    await p.trintiNepanaudotas?.(ids.flat()).catch(() => {});
+    throw e;
+  }
 }
 
 /** Laikini ID formos patikrai prieš įrašant nuotraukas. */

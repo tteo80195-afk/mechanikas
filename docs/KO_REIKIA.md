@@ -66,6 +66,10 @@ Sąrašas – [PLANAS.md](../PLANAS.md#patikrinti-prieš-paleidžiant-teisiniai-
 
 - *Patikrinti su teisininku:* kiek tokie paties vairuotojo įrašai ir SMS sveria ginče; ar pokalbio telefonu galima nefiksuoti kitaip.
 - Įrašai yra tik telefone: pametus jį be atsarginės kopijos, dingsta. Automatinės kopijos reikalautų paskyrų ir serverio.
+- **Išbandyti tikrame telefone (ypač iPhone):** kelios nuotraukos iš kameros iš eilės, pilna atmintis, programos uždarymas
+  pildant formą. Automatiškai tikrinta tik Chromium naršyklėje, pilna saugykla imituota.
+- Labai daug nuotraukų (šimtai MB) gali netilpti į vieną atsarginės kopijos failą – programa tai pasako, bet tada
+  reikėtų kopijos dalimis.
 - **Jūsų sprendimas:** ar vėliau leisti servisui patvirtinti vairuotojo įrašą (pvz., nuoroda žinutėje). Tam reikia viešo serverio.
 
 ## Garantiniai kreipiniai

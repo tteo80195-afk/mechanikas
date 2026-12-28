@@ -10,7 +10,7 @@ import {
 import { DalykineKlaida } from '../domain/pagalbines';
 import { eurai, skaitytiX100, skirtumoTekstas } from '../domain/pinigai';
 import { atsisiusti, forma, laikas, nuotraukos, spausdinti, type Ctx, type Vaizdas, laisvas } from './bendri';
-import { fotoLaukas, fotoVietos, irasytiNuotraukas } from './formos';
+import { fotoLaukas, fotoVietos, paruostiNuotraukas } from './formos';
 import { html, type Html } from './html';
 
 const ZYMA = 'Įrašė vairuotojas, servisas nepatvirtino';
@@ -24,6 +24,12 @@ const TIPAS = {
 };
 /** Vairuotojo įrašai rodomi jo telefono laiku – ir užsienyje. */
 const telefonoData = (t: Date) => t.toLocaleDateString('en-CA');
+const nuotraukuIrasai = async (ctx: Ctx, f: HTMLFormElement, vardas: string) =>
+  (await paruostiNuotraukas(f, vardas)).map((u) => ctx.mano.paruostaNuotrauka(u));
+/** Įrodymai neturi dingti naršyklei valantis vietą. */
+const prasytiNetrinti = () => void navigator.storage?.persist?.().catch(() => {});
+const laikinaPastaba = (ctx: Ctx) => ctx.laikina
+  && html`<p class="klaida" role="alert">Naršyklė neleidžia išsaugoti: įrašai dings uždarius puslapį.</p>`;
 const LAUKAI = { servisas: 'Servisas', servisoTel: 'Telefonas', automobilis: 'Automobilis', darbas: 'Darbas', noriuSenuDaliu: 'Senos dalys' };
 const BUSENA = { ruosiamasi: 'Dar neperduotas', servise: 'Servise', atsiimta: 'Atsiimtas' };
 
@@ -87,6 +93,7 @@ export async function manoNauja(ctx: Ctx): Promise<Vaizdas> {
     antraste: 'Naujas remontas',
     atgal: '#/mano',
     turinys: html`<p class="pastaba">Šie įrašai lieka tik šiame telefone. Servisas jų nemato, o programa jam nieko nesiunčia.</p>
+      ${laikinaPastaba(ctx)}
       <form id="mano-nauja" class="korta" novalidate>
         <label>Servisas ar meistras<input name="servisas" maxlength="80" placeholder="Pavadinimas, kaip jį vadinate"></label>
         <label>Jo telefonas (nebūtina)<input name="tel" type="tel" maxlength="20"></label>
@@ -113,9 +120,14 @@ export async function manoNauja(ctx: Ctx): Promise<Vaizdas> {
         // Pirma patikra, tada nuotraukos, galiausiai byla su įrašu vienu kartu – nepavykus nelieka dublikatų.
         const bandymas = sukurtiManoByla(n, new Date());
         if (sutartis) pridetiIrasa(bandymas, sutartis, new Date());
-        const b = await ctx.mano.sukurti(n, sutartis && { ...sutartis, nuotraukos: await irasytiNuotraukas(ctx.mano, f, 'samatos-foto') });
-        // Įrodymai neturi dingti naršyklei valantis vietą.
-        void navigator.storage?.persist?.().catch(() => {});
+        const naujos = await nuotraukuIrasai(ctx, f, 'samatos-foto');
+        const b = await ctx.mano.sukurti(n, sutartis && { ...sutartis, nuotraukos: naujos.map((x) => x.id) }, naujos);
+        prasytiNetrinti();
+        // Įrašymo metu išėjus kitur, vartotojas neperkeliamas atgal prieš jo valią.
+        if (!f.isConnected && location.hash !== '#/mano/nauja') {
+          ctx.pranesti('Remontas išsaugotas.');
+          return ctx.perpiesti();
+        }
         ctx.eiti(`#/mano/byla/${b.id}`, true);
       });
     },
@@ -296,6 +308,7 @@ export async function manoBylaVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
     atgal: '#/mano',
     turinys: html`
       <p class="savi">${ZYMA}. Tik šiame telefone.</p>
+      ${laikinaPastaba(ctx)}
       <div class="eile">${busenosZyma(b)}<small>${b.servisas}${b.servisoTel && html` · <a href="tel:${b.servisoTel}">${b.servisoTel}</a>`}</small></div>
       <p>${laisvas(b.darbas)}</p>
       ${b.noriuSenuDaliu && html`<p class="pastaba">Noriu atgauti senas dalis.</p>`}
@@ -307,7 +320,7 @@ export async function manoBylaVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
         : html`<p class="pastaba">Įrašų dar nėra.</p>`}
       <a class="mygtukas pilnas" href="#/mano/suvestine/${b.id}">Suvestinė ginčui</a>
       <button type="button" class="mygtukas pilnas antrinis" id="eksportas">Atsisiųsti šios bylos failą</button>
-      <p class="pastaba">Šis failas skirtas perduoti kitiems, iš jo atkurti negalima. Atsarginė kopija – skirtuke „Klientas“.</p>
+      <p class="pastaba">Šis failas skirtas perduoti kitiems, iš jo atkurti negalima. Įrašai yra tik šiame telefone: kad nedingtų, pasidarykite <a href="#/klientas">atsarginę kopiją</a>.</p>
       <details class="korta"><summary>Ištrinti bylą</summary>
         <form id="mano-istrinti"><p>Dings visi šio remonto įrašai ir nuotraukos. Jei gali kilti ginčas, pirma išsisaugokite suvestinę.</p>
           <label class="varnele"><input type="checkbox" name="supratau">Supratau, kad atkurti nebus galima.</label>
@@ -317,7 +330,9 @@ export async function manoBylaVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
         const n = skaitytiIrasa(f.dataset.tipas as ManoIrasas['tipas'], d);
         const foto = n.tipas === 'samata' ? 'samatos-foto' : 'foto';
         pridetiIrasa(b, { ...n, nuotraukos: fotoVietos(f, foto) }, new Date()); // patikra prieš įrašant nuotraukas
-        await ctx.mano.irasyti(b.id, { ...n, nuotraukos: await irasytiNuotraukas(ctx.mano, f, foto) });
+        const naujos = await nuotraukuIrasai(ctx, f, foto);
+        await ctx.mano.irasyti(b.id, { ...n, nuotraukos: naujos.map((x) => x.id) }, naujos);
+        prasytiNetrinti();
         ctx.pranesti('Įrašyta.');
         await ctx.perpiesti();
         window.scrollTo(0, 0);
@@ -345,9 +360,18 @@ export async function manoBylaVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
         await ctx.perpiesti();
       });
       forma(ctx, el, '#mano-taisyti', async (d) => {
+        // Laukai, kurių vartotojas nelietė, imami iš dabartinės bylos: atidaryta sena forma neturi tyliai
+        // grąžinti to, kas pataisyta kitame lange.
+        const dabar = await ctx.mano.byla(b.id);
+        const paliesta = (vardas: string) => {
+          const x = el.querySelector<HTMLInputElement>(`#mano-taisyti [name="${vardas}"]`)!;
+          return x.type === 'checkbox' ? x.checked !== x.defaultChecked : x.value !== x.defaultValue;
+        };
+        const imti = (vardas: string, buve: string) => (paliesta(vardas) ? tekstas(d, vardas) : buve);
         await ctx.mano.taisyti(b.id, {
-          servisas: tekstas(d, 'servisas'), servisoTel: tekstas(d, 'tel'), automobilis: tekstas(d, 'automobilis'),
-          darbas: tekstas(d, 'darbas'), noriuSenuDaliu: d.get('senos') !== null,
+          servisas: imti('servisas', dabar.servisas), servisoTel: imti('tel', dabar.servisoTel),
+          automobilis: imti('automobilis', dabar.automobilis), darbas: imti('darbas', dabar.darbas),
+          noriuSenuDaliu: paliesta('senos') ? d.get('senos') !== null : dabar.noriuSenuDaliu,
         });
         ctx.pranesti('Pataisyta.');
         await ctx.perpiesti();

@@ -89,6 +89,13 @@ export class Paslauga {
     return id;
   }
 
+  /** Nepavykus įrašyti bylos, jos nuotraukos neturi likti užimti saugyklos. Panaudotos netrinamos. */
+  async trintiNepanaudotas(ids: string[]): Promise<void> {
+    if (!ids.length || !this.s.salintiNuotraukas) return;
+    const panaudotos = new Set((await this.s.bylos()).flatMap(byla.bylosNuotraukos));
+    await this.s.salintiNuotraukas(ids.filter((id) => !panaudotos.has(id)));
+  }
+
   /** Įrodymu gali būti tik įkelta ir dar niekur nepanaudota nuotrauka. */
   private async naujosNuotraukos(ids: string[]): Promise<void> {
     if (!ids.length) return;

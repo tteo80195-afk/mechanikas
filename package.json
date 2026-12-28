@@ -11,7 +11,7 @@
     "test": "vitest run",
     "perziura": "node skriptai/perziura.mjs",
     "ekranai": "vite build --logLevel warn && node e2e/kopijos-dokumentams.mjs",
-    "e2e": "vite build --logLevel warn && node e2e/srautas.mjs && node e2e/kampai.mjs && node e2e/serveris.mjs && node e2e/prieinamumas.mjs && node e2e/duomenys.mjs && node e2e/programa.mjs && node e2e/mano.mjs",
+    "e2e": "vite build --logLevel warn && node e2e/srautas.mjs && node e2e/kampai.mjs && node e2e/serveris.mjs && node e2e/prieinamumas.mjs && node e2e/duomenys.mjs && node e2e/programa.mjs && node e2e/mano.mjs && node e2e/patvarumas.mjs",
     "serveris": "vite build --ssr server/main.ts --outDir dist-server --logLevel warn && node dist-server/main.js"
   },
   "devDependencies": {

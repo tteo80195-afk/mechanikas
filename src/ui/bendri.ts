@@ -20,6 +20,12 @@ export interface Ctx {
   kopijos: Atkuriama;
   /** pakeisti – be įrašo istorijoje, kad „atgal“ negrąžintų į išsiųstą formą ar ištrintą bylą. */
   eiti(hash: string, pakeisti?: boolean): void;
+  /** Forma sėkmingai išsiųsta: jos įvesties (ir išėjus atidėtos kopijos) nebereikia. */
+  issiusta(forma: HTMLFormElement, adresas: string): void;
+  /** Įrašyti nepavyko, o forma jau nebe ekrane: įvestis turi likti pasiekiama. */
+  nepavyko(forma: HTMLFormElement, adresas: string): void;
+  /** Saugykla neprieinama – įrašai dings uždarius. */
+  laikina: boolean;
   /** svarus – nepalikti formose įvestų duomenų (pvz., pakeitus tiekėją). */
   perpiesti(svarus?: boolean): Promise<void>;
   pranesti(tekstas: string): void;
@@ -177,6 +183,15 @@ export function atsisiusti(vardas: string, turinys: string, tipas: string): void
 }
 
 /** Vykdo veiksmą, užrakina mygtuką, parodo klaidą šalia formos. */
+function uzdengti(tekstas: string): HTMLElement {
+  const d = document.createElement('div');
+  d.className = 'uzdanga';
+  d.setAttribute('role', 'status');
+  d.appendChild(document.createElement('p')).textContent = tekstas;
+  document.body.append(d);
+  return d;
+}
+
 export async function vykdyti(ctx: Ctx, el: HTMLElement, veiksmas: () => Promise<void>): Promise<void> {
   const mygtukai = el.querySelectorAll('button');
   const adresas = location.hash;
@@ -185,8 +200,16 @@ export async function vykdyti(ctx: Ctx, el: HTMLElement, veiksmas: () => Promise
   klaida.setAttribute('role', 'alert');
   klaida.textContent = '';
   mygtukai.forEach((m) => (m.disabled = true));
+  // Kelios didelės nuotraukos įrašomos kelias sekundes: kad vartotojas nepalaikytų to strigtimi ir neišeitų.
+  const uzdanga = Array.from(el.querySelectorAll<HTMLInputElement>('input[type=file]')).some((i) => i.files?.length)
+    ? uzdengti('Įrašoma… Neuždarykite puslapio.') : undefined;
   try {
     await veiksmas();
+    if (el instanceof HTMLFormElement && el.id) {
+      el.dataset.baigta = '1';
+      el.addEventListener('input', () => delete el.dataset.baigta, { once: true });
+      ctx.issiusta(el, adresas);
+    }
   } catch (e) {
     delete el.dataset.issiusta;
     if (e instanceof PasenesVaizdas && el.isConnected) {
@@ -194,15 +217,25 @@ export async function vykdyti(ctx: Ctx, el: HTMLElement, veiksmas: () => Promise
       ctx.pranesti(e.message);
       return;
     }
-    if (!(e instanceof DalykineKlaida)) console.error(e);
+    let pranesimas = e instanceof Error ? e.message : String(e);
+    if (!(e instanceof DalykineKlaida)) {
+      console.error(e);
+      pranesimas = `Neįrašyta. Bandykite dar kartą, o jei kartosis – perkraukite puslapį. (${pranesimas})`;
+    }
     ctx.leistiKartoti();
+    // Jei forma nebematoma (išėjo kitur), klaida pasakoma pranešimu, o įvestis lieka pasiekiama.
+    if (!el.isConnected) {
+      if (el instanceof HTMLFormElement && el.id) ctx.nepavyko(el, adresas);
+      ctx.pranesti(`Neįrašyta: ${pranesimas}`);
+    }
     // Klaida rodoma po mygtuku, o ne iššokančiame pranešime, kuris jį uždengtų. Pradėjus taisyti dingsta.
-    klaida.textContent = e instanceof Error ? e.message : String(e);
+    klaida.textContent = pranesimas;
     klaida.scrollIntoView({ block: 'nearest' });
     const isvalyti = () => { klaida.textContent = ''; };
     el.addEventListener('input', isvalyti, { once: true });
     el.addEventListener('change', isvalyti, { once: true });
   } finally {
+    uzdanga?.remove();
     delete el.dataset.issiusta;
     // Išsaugojus atidaromas kitas vaizdas; kol jis piešiamas, senas mygtukas lieka neaktyvus, kad nebūtų dublikato.
     if (location.hash === adresas) mygtukai.forEach((m) => (m.disabled = false));

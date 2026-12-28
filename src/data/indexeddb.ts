@@ -98,7 +98,7 @@ export class IndexedDbSaugykla implements Saugykla, Atkuriama, ManoSaugykla {
   manoByla(id: string) {
     return this.skaityti<ManoByla | undefined>('manoBylos', (s) => s.get(id));
   }
-  private async keistiMano(b: ManoByla, trinti: boolean) {
+  private async keistiMano(b: ManoByla, trinti: boolean, naujos: Nuotrauka[] = []) {
     const tx = this.db.transaction(['manoBylos', 'nuotraukos'], 'readwrite');
     const s = tx.objectStore('manoBylos');
     const esama = await laukti<ManoByla | undefined>(s.get(b.id));
@@ -107,12 +107,20 @@ export class IndexedDbSaugykla implements Saugykla, Atkuriama, ManoSaugykla {
     if (trinti) {
       s.delete(b.id);
       for (const id of manoNuotraukos(b)) tx.objectStore('nuotraukos').delete(id);
-    } else s.put(nauja);
+    } else {
+      s.put(nauja);
+      for (const n of naujos) tx.objectStore('nuotraukos').put(n);
+    }
     await baigta(tx);
     return nauja;
   }
-  issaugotiManoByla(b: ManoByla) {
-    return this.keistiMano(b, false);
+  issaugotiManoByla(b: ManoByla, naujos?: Nuotrauka[]) {
+    return this.keistiMano(b, false, naujos);
+  }
+  async salintiNuotraukas(ids: string[]) {
+    const tx = this.db.transaction('nuotraukos', 'readwrite');
+    for (const id of ids) tx.objectStore('nuotraukos').delete(id);
+    await baigta(tx);
   }
   async trintiManoByla(b: ManoByla) {
     await this.keistiMano(b, true);

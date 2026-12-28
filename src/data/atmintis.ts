@@ -41,10 +41,14 @@ export class AtmintiesSaugykla implements Saugykla, Atkuriama, ManoSaugykla {
   async manoByla(id: string) {
     return structuredClone(this.m.get(id));
   }
-  async issaugotiManoByla(b: ManoByla) {
+  async salintiNuotraukas(ids: string[]) {
+    for (const id of ids) this.n.delete(id);
+  }
+  async issaugotiManoByla(b: ManoByla, naujos: Nuotrauka[] = []) {
     if ((this.m.get(b.id)?.versija ?? 0) !== b.versija) throw new VersijosKonfliktas();
     const nauja = { ...structuredClone(b), versija: b.versija + 1 };
     this.m.set(nauja.id, nauja);
+    for (const n of naujos) this.n.set(n.id, structuredClone(n));
     return structuredClone(nauja);
   }
   async trintiManoByla(b: ManoByla) {

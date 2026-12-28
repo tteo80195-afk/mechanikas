@@ -182,8 +182,10 @@ try {
   await tekstas('Patvirtinti darbai');
   assert.equal(await pranesimas(), '', 'klaidos pranešimas turi dingti pakeitus vaizdą');
   await eiti(`#/servisas/byla/${id}`);
-  await page.getByText('Reikia papildomo darbo').click();
-  await eilute(pf, 'dalis', { pavadinimas: 'Priekiniai diskai', tipas: 'originali', kiekis: '2', kaina: '35,50' });
+  // Neišsiųsta forma išliko: atskleista, su pridėta eilute ir priežastimi
+  await pf.locator('[name=priezastis]').waitFor();
+  assert.equal(await pf.locator('[name=priezastis]').inputValue(), 'Diskai plonesni už ribą.');
+  assert.equal(await pf.locator('fieldset.eilute [name=pavadinimas]').last().inputValue(), 'Priekiniai diskai');
   await pf.locator('[name=priezastis]').fill('Diskai plonesni už leistiną ribą.');
   await pf.locator('[name=foto]').setInputFiles(await foto('diskas'));
   await pf.getByRole('button', { name: 'Siųsti klientui' }).click();
@@ -217,6 +219,12 @@ try {
   await uf.locator('[name=gw]').fill('3');
   await uf.locator('[name=suma]').fill('160');
   await tekstas(/Viršija patvirtintą 4,00/);
+  // Išėjus ir grįžus su neišsiųsta per didele suma perspėjimas lieka matomas
+  await page.evaluate(() => { location.hash = '#/lenta'; });
+  await page.locator('#uzbaigti').waitFor({ state: 'detached' });
+  await page.goBack();
+  await tekstas(/Viršija patvirtintą 4,00/);
+  assert.equal(await uf.locator('[name=suma]').inputValue(), '160');
   await uf.locator('[name=suma]').fill('156');
   await uf.getByRole('button', { name: 'Užbaigti darbą' }).click();
   await tekstas('Galutinė suma neviršija patvirtintos.');

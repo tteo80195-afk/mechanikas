@@ -1,3 +1,4 @@
+import type { Nuotrauka } from '../domain/tipai';
 import type { ManoSaugykla } from '../data/saugykla';
 import { naujasId, reikia } from '../domain/pagalbines';
 import * as mano from '../domain/mano';
@@ -15,24 +16,26 @@ export class ManoPaslauga {
     reikia(b, 'Byla nerasta.');
     return b;
   }
-  private async yraNuotraukos(ids: string[]) {
-    for (const nid of ids) reikia(await this.s.nuotrauka(nid), 'Nuotrauka nerasta.');
+  private async yraNuotraukos(ids: string[], naujos: Nuotrauka[]) {
+    for (const nid of ids) reikia(naujos.some((n) => n.id === nid) || await this.s.nuotrauka(nid), 'Nuotrauka nerasta.');
+    return naujos.filter((n) => ids.includes(n.id));
   }
-  /** Byla ir pirmas įrašas įrašomi vienu kartu – nepavykus nelieka pusinės bylos. */
-  async sukurti(n: mano.NaujaManoByla, pirmas?: mano.NaujasIrasas) {
+  /** Byla, pirmas įrašas ir jo nuotraukos įrašomi vienu kartu – nepavykus nelieka pusinės bylos. */
+  async sukurti(n: mano.NaujaManoByla, pirmas?: mano.NaujasIrasas, naujos: Nuotrauka[] = []) {
     let b = mano.sukurtiManoByla(n, this.laikrodis());
+    let saugoti: Nuotrauka[] = [];
     if (pirmas) {
-      await this.yraNuotraukos(pirmas.nuotraukos);
+      saugoti = await this.yraNuotraukos(pirmas.nuotraukos, naujos);
       b = mano.pridetiIrasa(b, pirmas, this.laikrodis());
     }
-    return this.s.issaugotiManoByla(b);
+    return this.s.issaugotiManoByla(b, saugoti);
   }
   async taisyti(id: string, n: mano.NaujaManoByla) {
     return this.s.issaugotiManoByla(mano.taisytiManoByla(await this.byla(id), n, this.laikrodis()));
   }
-  async irasyti(id: string, n: mano.NaujasIrasas) {
-    await this.yraNuotraukos(n.nuotraukos);
-    return this.s.issaugotiManoByla(mano.pridetiIrasa(await this.byla(id), n, this.laikrodis()));
+  async irasyti(id: string, n: mano.NaujasIrasas, naujos: Nuotrauka[] = []) {
+    const saugoti = await this.yraNuotraukos(n.nuotraukos, naujos);
+    return this.s.issaugotiManoByla(mano.pridetiIrasa(await this.byla(id), n, this.laikrodis()), saugoti);
   }
   async papildyti(id: string, irasoId: string, n: { sumaCt?: number; terminas?: string }) {
     return this.s.issaugotiManoByla(mano.papildytiIrasa(await this.byla(id), irasoId, n, this.laikrodis()));
@@ -45,6 +48,11 @@ export class ManoPaslauga {
   }
   async trinti(id: string) {
     await this.s.trintiManoByla(await this.byla(id));
+  }
+  /** Dar neįrašyta nuotrauka – įrašoma kartu su byla. */
+  paruostaNuotrauka(dataUrl: string): Nuotrauka {
+    Paslauga.tikrintiDataUrl(dataUrl);
+    return { id: naujasId(), dataUrl, ikelta: this.laikrodis().toISOString() };
   }
   async nuotrauka(dataUrl: string): Promise<string> {
     Paslauga.tikrintiDataUrl(dataUrl);

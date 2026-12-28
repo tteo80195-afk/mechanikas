@@ -11,7 +11,7 @@ import { bylosIvykiai, ics } from '../integrations/ics';
 import {
   atsisiusti, busena, DALIES_TIPAS, data, eiluciuSarasas, faktaiTrumpai, forma, garantijaZodziais, kreipinioEiga, laikas, nuotraukos, SENOS_DALYS, SPEC,
   sumuJuosta, tekstas, tiekejoVardas, zurnalas, type Ctx, type Vaizdas, laisvas } from './bendri';
-import { fotoLaukas, fotoVietos, irasytiNuotraukas } from './formos';
+import { fotoLaukas, fotoVietos, suNuotraukomis } from './formos';
 import { manoKorta } from './mano';
 import { html, type Html } from './html';
 
@@ -53,14 +53,20 @@ export async function pradzia(ctx: Ctx): Promise<Vaizdas> {
     susieti(el) {
       const { kopijos } = ctx;
       el.querySelector('#kopija')!.addEventListener('click', async () => {
-        const dabar = new Date();
-        atsisiusti(`mechanikas-kopija-${vietineData(dabar)}.json`, iKopija(await kopijos.viskas(), dabar), 'application/json');
+        try {
+          const dabar = new Date();
+          atsisiusti(`mechanikas-kopija-${vietineData(dabar)}.json`, iKopija(await kopijos.viskas(), dabar), 'application/json');
+        } catch (e) {
+          // Labai daug nuotraukų gali netilpti į vieną failą – apie tai turi būti pasakyta, o ne patylėta.
+          console.error(e);
+          ctx.pranesti('Kopijos padaryti nepavyko: duomenų per daug vienam failui. Išsisaugokite svarbių bylų suvestines.');
+        }
       });
       forma(ctx, el, '#atkurti', async (d) => {
         const failas = d.get('failas');
         if (!(failas instanceof File) || !failas.size) throw new DalykineKlaida('Pasirinkite kopijos failą.');
         if (!d.get('supratau')) throw new DalykineKlaida('Pažymėkite, kad suprantate, jog duomenys bus pakeisti.');
-        if (failas.size > 200_000_000) throw new DalykineKlaida('Failas per didelis.');
+        if (failas.size > 500_000_000) throw new DalykineKlaida('Failas per didelis.');
         await kopijos.pakeistiViska(skaitytiKopija(await failas.text()));
         await ctx.perpiesti(true);
         ctx.pranesti('Duomenys atkurti.');
@@ -107,7 +113,11 @@ export async function naujas(ctx: Ctx): Promise<Vaizdas> {
           aprasymas: tekstas(d, 'aprasymas'),
         };
         sukurtiByla({ ...n, nuotraukos: fotoVietos(f, 'foto') }, new Date()); // patikra prieš įrašant nuotraukas
-        const b = await ctx.p.sukurtiByla({ ...n, nuotraukos: await irasytiNuotraukas(ctx.p, f, 'foto') });
+        const b = await suNuotraukomis(ctx.p, f, ['foto'], ([foto]) => ctx.p.sukurtiByla({ ...n, nuotraukos: foto! }));
+        if (!f.isConnected && location.hash !== '#/klientas/naujas') {
+          ctx.pranesti('Užklausa išsiųsta.');
+          return ctx.perpiesti();
+        }
         ctx.eiti(`#/klientas/byla/${b.id}`, true);
       });
     },
@@ -379,7 +389,7 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
         if (ridaT && !/^\d{1,7}$/.test(ridaT)) throw new DalykineKlaida('Rida – tik skaičius kilometrais.');
         const n = { aprasymas: tekstas(d, 'aprasymas'), rida: ridaT ? Number(ridaT) : undefined };
         pranestiGarantini(b, { ...n, nuotraukos: fotoVietos(f, 'foto') }, new Date()); // patikra prieš įrašant nuotraukas
-        await ctx.p.pranestiGarantini(b.id, { ...n, nuotraukos: await irasytiNuotraukas(ctx.p, f, 'foto') });
+        await suNuotraukomis(ctx.p, f, ['foto'], ([foto]) => ctx.p.pranestiGarantini(b.id, { ...n, nuotraukos: foto! }));
         ctx.pranesti('Kreipinys išsiųstas servisui.');
         await ctx.perpiesti();
       });
