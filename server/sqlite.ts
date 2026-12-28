@@ -69,6 +69,10 @@ export class SqliteSaugykla implements Saugykla {
     this.pridetiStulpelius('kliento_raktai', ['sukurta', 'galioja_iki', 'atsauktas']);
     this.pridetiStulpelius('samatos', ['garantija_dalims', 'garantija_darbui']);
     this.pridetiStulpelius('patvirtinimai', ['garantija_dalims', 'garantija_darbui', 'nori_senu']);
+    // Prieš atsirandant galiojimui išduoti raktai neturi likti amžini: terminas skaičiuojamas nuo atnaujinimo.
+    for (const [lentele, dienos] of [['api_raktai', TIEKEJO_RAKTO_DIENOS], ['kliento_raktai', BYLOS_RAKTO_DIENOS]] as const) {
+      this.db.prepare(`UPDATE ${lentele} SET galioja_iki=? WHERE galioja_iki IS NULL`).run(poDienu(new Date(), dienos));
+    }
   }
 
   private pridetiStulpelius(lentele: string, stulpeliai: string[]): void {

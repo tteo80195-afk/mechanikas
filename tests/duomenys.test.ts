@@ -48,7 +48,7 @@ const NAUJA = {
   miestas: 'Kaunas', specializacija: 'stabdziai' as const, aprasymas: 'Cypia',
 };
 const SAMATA = {
-  diagnoze: 'Jono kaladėlės', galiojaIki: '2026-01-20', pabaigosData: '2026-01-15',
+  diagnoze: 'Jono kaladėlės', galiojaIki: '2026-01-20', pabaigosData: '2026-01-15', garantija: { dalimsMen: 24, darbuiMen: 12 },
   eilutes: [{ id: 'w', rusis: 'darbas' as const, pavadinimas: 'Keitimas', valandosX100: 100, ikainisCt: 3000 }],
 };
 
@@ -123,6 +123,42 @@ describe('API: DELETE /api/bylos/{id}', () => {
 });
 
 describe('atsarginė kopija (naršyklės režimas)', () => {
+  const irAtgal = async (s: AtmintiesSaugykla) => skaitytiKopija(iKopija(await s.viskas(), DABAR));
+
+  it('žadėta garantija lieka, o tai, ką programa leido įrašyti, atsikuria', async () => {
+    const s = new AtmintiesSaugykla();
+    await uzpildytiDemo(s, DABAR);
+    const p = new Paslauga(s, () => DABAR);
+    const b = await p.sukurtiByla({ ...NAUJA, aprasymas: 'ilgas '.repeat(2000), nuotraukos: [] });
+    await p.pateiktiSamata(b.id, 'demo-servisas', SAMATA);
+    const d = await irAtgal(s);
+    expect(d.bylos.find((x) => x.id === b.id)!.samatos[0]!.garantija).toEqual({ dalimsMen: 24, darbuiMen: 12 });
+    // Ankstesnės versijos leido trupmeninį atstumą.
+    await s.issaugotiTiekeja({ ...d.tiekejai[0]!, id: 'senas', spindulysKm: 2.5 });
+    expect((await irAtgal(s)).tiekejai.find((t) => t.id === 'senas')!.spindulysKm).toBe(2.5);
+    await expect(p.registruotiTiekeja({ ...d.tiekejai[0]!, spindulysKm: 2.5 })).rejects.toThrow(/sveikas/);
+  });
+
+  it('atmeta reikšmes ir būsenas, kurios sugriautų vaizdą', async () => {
+    const s = new AtmintiesSaugykla();
+    const u = uzbaigta();
+    await s.issaugotiTiekeja({
+      id: 't1', pavadinimas: 'T', vaidmuo: 'autoservisas', miestas: 'Kaunas', spindulysKm: 10, specializacijos: ['stabdziai'], demo: true,
+    });
+    await s.issaugotiByla(u);
+    const d = await s.viskas();
+    const sugadinta = (f: (b: any) => void) => () => {
+      const k = structuredClone(d);
+      f(k.bylos[0]);
+      return skaitytiKopija(iKopija(k, DABAR));
+    };
+    expect(sugadinta(() => {})).not.toThrow();
+    expect(sugadinta((b) => { b.uzbaigimas.garantija.dalimsMen = 100000000; })).toThrow(/netinka/);
+    expect(sugadinta((b) => { delete b.uzbaigimas; })).toThrow(/netinka/);
+    expect(sugadinta((b) => { delete b.patvirtinimas; })).toThrow(/netinka/);
+    expect(sugadinta((b) => { b.uzbaigimas.galutineSumaCt = -1; })).toThrow(/netinka/);
+  });
+
   async function pilnas() {
     const s = new AtmintiesSaugykla();
     await uzpildytiDemo(s, DABAR);

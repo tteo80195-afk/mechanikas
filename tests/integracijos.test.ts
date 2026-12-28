@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { sukurtiByla, uzbaigti } from '../src/domain/byla';
 import { saskaituCsv } from '../src/integrations/csv';
-import { ics, pridetiMenesius } from '../src/integrations/ics';
+import { pridetiMenesius } from '../src/domain/pagalbines';
+import { ics } from '../src/integrations/ics';
 import { DABAR, patvirtinta, suIrodymais } from './pagalba';
 
 const baigta = (galutineSumaCt = 8500) =>

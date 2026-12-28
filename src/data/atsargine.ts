@@ -3,6 +3,7 @@ import { DalykineKlaida } from '../domain/pagalbines';
 import {
   ATSAKYMAI, BUDAI, IRASU_TIPAI, KURAS, SENOS_DALYS_MAN, type ManoByla, type ManoIrasas,
 } from '../domain/mano';
+import { MAX_GARANTIJA_MEN } from '../domain/byla';
 import { SPECIALIZACIJOS, type Byla, type Eilute, type Nuotrauka, type Tiekejas } from '../domain/tipai';
 
 /** Visi naršyklės režimo duomenys vienoje vietoje. */
@@ -40,7 +41,8 @@ const obj = (x: unknown, k: string): O => {
   return x as O;
 };
 const tekstas = (x: unknown, k: string): string => {
-  reikia(typeof x === 'string' && x.length <= 5000, k);
+  // Riba tik nuo piktybinių failų: viską, ką programa leido įrašyti, turi pavykti ir atkurti.
+  reikia(typeof x === 'string' && x.length <= 200_000, k);
   return x;
 };
 /** Netinkama data sugriautų vaizdą, kuris ją formatuoja. */
@@ -53,10 +55,21 @@ const id = (x: unknown, k: string): string => {
   reikia(typeof x === 'string' && /^[\w-]{1,64}$/.test(x), k);
   return x;
 };
-const sveikas = (x: unknown, k: string): number => {
+const sveikasSuZenklu = (x: unknown, k: string): number => {
   reikia(Number.isSafeInteger(x), k);
   return x as number;
 };
+const sveikas = (x: unknown, k: string, iki = Number.MAX_SAFE_INTEGER): number => {
+  const n = sveikasSuZenklu(x, k);
+  reikia(n >= 0 && n <= iki, k);
+  return n;
+};
+/** Ankstesnės versijos leido ir trupmeninį atstumą. */
+const atstumas = (x: unknown): number => {
+  reikia(typeof x === 'number' && Number.isFinite(x) && x >= 0, 'atstumas');
+  return x;
+};
+const menesiai = (x: unknown) => sveikas(x, 'garantija', MAX_GARANTIJA_MEN);
 const logine = (x: unknown, k: string): boolean => {
   reikia(typeof x === 'boolean', k);
   return x;
@@ -92,7 +105,7 @@ function tiekejas(x: unknown): Tiekejas {
   return be({
     id: id(t.id, 'tiekėjas'), pavadinimas: tekstas(t.pavadinimas, 'tiekėjas'), miestas: tekstas(t.miestas, 'miestas'),
     vaidmuo: viena(t.vaidmuo, ['autoservisas', 'mobilus', 'diagnostika', 'pagalba', 'dalys'], 'vaidmuo'),
-    spindulysKm: sveikas(t.spindulysKm, 'atstumas'), demo: logine(t.demo, 'demo'),
+    spindulysKm: atstumas(t.spindulysKm), demo: logine(t.demo, 'demo'),
     specializacijos: sarasas(t.specializacijos, (v) => viena(v, SPECIALIZACIJOS, 'sritis'), 'sritys'),
     patikrinimas: gal(t.patikrinimas, (v) => {
       const p = obj(v, 'patikrinimas');
@@ -114,7 +127,7 @@ function byla(x: unknown, tiekejai: Set<string>): Byla {
   const k = obj(b.klientas, 'klientas');
   const a = obj(b.automobilis, 'automobilis');
   const i = obj(b.irodymai, 'įrodymai');
-  return be<Byla>({
+  const rezultatas = be<Byla>({
     id: id(b.id, 'byla'), versija: sveikas(b.versija, 'versija'), sukurta: laikoZyma(b.sukurta, 'data'), demo: logine(b.demo, 'demo'),
     nuasmeninta: gal(b.nuasmeninta, (v) => laikoZyma(v, 'data')),
     klientas: { vardas: tekstas(k.vardas, 'vardas'), telefonas: tekstas(k.telefonas, 'telefonas') },
@@ -132,6 +145,7 @@ function byla(x: unknown, tiekejai: Set<string>): Byla {
         diagnoze: tekstas(s.diagnoze, 'diagnozė'), eilutes: eilutes(s.eilutes), galiojaIki: laikoZyma(s.galiojaIki, 'data'),
         pabaigosData: laikoZyma(s.pabaigosData, 'data'),
         busena: viena(s.busena, ['aktyvi', 'pakeista', 'patvirtinta', 'nepasirinkta'], 'sąmatos būsena'),
+        ...(s.garantija !== undefined && { garantija: zadamaGarantija(s.garantija) }),
       };
     }, 'sąmatos'),
     patvirtinimas: gal(b.patvirtinimas, (v) => {
@@ -165,10 +179,10 @@ function byla(x: unknown, tiekejai: Set<string>): Byla {
       const g = obj(u.garantija, 'garantija');
       return be({
         laikas: laikoZyma(u.laikas, 'data'), galutineSumaCt: sveikas(u.galutineSumaCt, 'suma'),
-        patvirtintaSumaCt: sveikas(u.patvirtintaSumaCt, 'suma'), skirtumasCt: sveikas(u.skirtumasCt, 'suma'),
+        patvirtintaSumaCt: sveikas(u.patvirtintaSumaCt, 'suma'), skirtumasCt: sveikasSuZenklu(u.skirtumasCt, 'suma'),
         laiku: logine(u.laiku, 'laiku'), klientoNurodytaSumaCt: gal(u.klientoNurodytaSumaCt, (z) => sveikas(z, 'suma')),
         garantija: be({
-          dalimsMen: sveikas(g.dalimsMen, 'garantija'), darbuiMen: sveikas(g.darbuiMen, 'garantija'),
+          dalimsMen: menesiai(g.dalimsMen), darbuiMen: menesiai(g.darbuiMen),
           kmRiba: gal(g.kmRiba, (z) => sveikas(z, 'garantija')), salygos: tekstas(g.salygos, 'garantija'),
         }),
       });
@@ -225,11 +239,16 @@ function byla(x: unknown, tiekejai: Set<string>): Byla {
       });
     }, 'žurnalas'),
   });
+  // Vaizdai remiasi tuo, kad vykdoma byla turi patvirtinimą, o užbaigta – ir užbaigimą.
+  const { busena, patvirtinimas, uzbaigimas } = rezultatas;
+  reikia(busena !== 'vykdoma' || patvirtinimas, 'būsena');
+  reikia(busena !== 'uzbaigta' || (patvirtinimas && uzbaigimas), 'būsena');
+  return rezultatas;
 }
 
 function zadamaGarantija(x: unknown) {
   const g = obj(x, 'garantija');
-  return be({ dalimsMen: gal(g.dalimsMen, (z) => sveikas(z, 'garantija')), darbuiMen: gal(g.darbuiMen, (z) => sveikas(z, 'garantija')) });
+  return be({ dalimsMen: gal(g.dalimsMen, menesiai), darbuiMen: gal(g.darbuiMen, menesiai) });
 }
 
 function manoIrasas(x: unknown): ManoIrasas {

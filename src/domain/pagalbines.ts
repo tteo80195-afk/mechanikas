@@ -31,13 +31,20 @@ export function arData(t: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === t;
 }
 
+export function pridetiMenesius(data: string, n: number): string {
+  const [m, men, d] = data.split('-').map(Number) as [number, number, number];
+  const paskutine = new Date(Date.UTC(m, men - 1 + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(m, men - 1 + n, Math.min(d, paskutine))).toISOString().slice(0, 10);
+}
+
 /**
  * Paprastas filtras: platforma neleidžia tekstuose vadinti kito sukčiumi.
  * Tai nėra patikimas moderavimas – tik pirmas barjeras.
  */
 export function patikrintiToną(tekstas: string): void {
   reikia(
-    !/suk[čc]|apga[uv]|vagys|vagis|vagi[šs]|afer[ai]st/i.test(tekstas),
+    // „sukčiau vairą“ – veiksmažodžio „sukti“ forma, ne kaltinimas.
+    !/suk[čc](?!iau(?![a-ząčęėįšųūž]))|apga[uv]|vagys|vagis|vagi[šs]|afer[ai]st/i.test(tekstas),
     'Aprašykite faktus (kas sutarta, kas padaryta, kokia suma) be kaltinančių žodžių.',
   );
 }

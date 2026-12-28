@@ -172,7 +172,7 @@ export class Paslauga {
     reikia(t.pavadinimas.trim(), 'Įrašykite pavadinimą.');
     reikia(MIESTAI[t.miestas], 'Pasirinkite miestą.');
     reikia(t.specializacijos.length, 'Pažymėkite bent vieną specializaciją.');
-    reikia(t.spindulysKm > 0 && t.spindulysKm <= 500, 'Atstumas turi būti nuo 1 iki 500 km.');
+    reikia(Number.isInteger(t.spindulysKm) && t.spindulysKm >= 1 && t.spindulysKm <= 500, 'Atstumas – sveikas skaičius nuo 1 iki 500 km.');
     const naujas: Tiekejas = { ...t, id: naujasId(), demo: false };
     await this.s.issaugotiTiekeja(naujas);
     return naujas;

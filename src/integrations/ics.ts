@@ -1,3 +1,4 @@
+import { pridetiMenesius } from '../domain/pagalbines';
 import { galiojanti } from '../domain/byla';
 import { vietineData } from '../domain/pagalbines';
 import type { Byla } from '../domain/tipai';
@@ -29,12 +30,6 @@ function pridetiDienas(data: string, n: number): string {
   const d = new Date(data + 'T00:00:00Z');
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
-}
-
-export function pridetiMenesius(data: string, n: number): string {
-  const [m, men, d] = data.split('-').map(Number) as [number, number, number];
-  const paskutine = new Date(Date.UTC(m, men - 1 + n + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(m, men - 1 + n, Math.min(d, paskutine))).toISOString().slice(0, 10);
 }
 
 interface Ivykis {

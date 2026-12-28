@@ -1,3 +1,4 @@
+import { patikrintiToną } from '../src/domain/pagalbines';
 import { describe, expect, it } from 'vitest';
 import { sukurtiServeri } from '../server/api';
 import { SqliteSaugykla } from '../server/sqlite';
@@ -47,6 +48,20 @@ describe('garantinis kreipinys: taisyklės', () => {
 
   it('parodo, iki kada galioja tiekėjo nurodyta garantija', () => {
     expect(garantijosTerminai(uzbaigta())).toEqual({ dalimsIki: '2026-07-10', darbuiIki: '2026-04-10', kmIki: 160000 });
+  });
+
+  it('mėnesio pabaiga neperšoka į kitą mėnesį, o 0 km – ne ridos riba', () => {
+    const b = uzbaigta();
+    b.uzbaigimas!.laikas = '2026-08-31T09:00:00.000Z';
+    b.uzbaigimas!.garantija = { dalimsMen: 6, darbuiMen: 1, kmRiba: 0, salygos: '' };
+    expect(garantijosTerminai(b)).toEqual({ dalimsIki: '2027-02-28', darbuiIki: '2026-09-30' });
+  });
+
+  it('„sukčiau vairą“ nėra kaltinimas, o „sukčiavo“ – yra', () => {
+    expect(() => patikrintiToną('Kai sukčiau vairą į kairę, girdėti bildesys. Atsukčiau varžtą.')).not.toThrow();
+    for (const t of ['Jie sukčiai', 'Mane apgavo', 'Servisas sukčiavo', 'sukčiauja', 'Sukčiavimas']) {
+      expect(() => patikrintiToną(t), t).toThrow(/kaltinančių/);
+    }
   });
 
   it('nuasmeninant kreipinių tekstai ir nuotraukos dingsta', () => {

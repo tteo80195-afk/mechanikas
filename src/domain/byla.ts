@@ -1,5 +1,5 @@
 import { galiTeiktiSamata, matoLentoje, MIESTAI } from './atranka';
-import { arData, naujasId, patikrintiToną, reikia, reikiaSviezio, vietineData } from './pagalbines';
+import { arData, naujasId, patikrintiToną, pridetiMenesius, reikia, reikiaSviezio, vietineData } from './pagalbines';
 import { eurai, skirtumoTekstas, suma } from './pinigai';
 import { SPECIALIZACIJOS } from './tipai';
 import type {
@@ -66,7 +66,7 @@ const MAX_KIEKIS_X100 = 1_000_000;
 export const MAX_KAINA_CT = 1_000_000_000;
 const MAX_SUMA_CT = 10_000_000_000;
 export const MAX_RIDA = 10_000_000;
-const MAX_GARANTIJA_MEN = 120;
+export const MAX_GARANTIJA_MEN = 120;
 /* Ribos nuo neriboto augimo: kiekvienas įrašymas perrašo visą bylą. */
 const MAX_SAMATOS_VERSIJU = 20;
 const MAX_PASIULYMU = 10;
@@ -566,16 +566,13 @@ export const atviraGarantija = (b: Byla): GarantinisKreipinys | undefined => b.g
 export function garantijosTerminai(b: Byla): { dalimsIki?: string; darbuiIki?: string; kmIki?: number } {
   const u = b.uzbaigimas;
   if (!u) return {};
-  const po = (men: number) => {
-    const d = new Date(vietineData(new Date(u.laikas)) + 'T00:00:00Z');
-    d.setUTCMonth(d.getUTCMonth() + men);
-    return d.toISOString().slice(0, 10);
-  };
+  const po = (men: number) => pridetiMenesius(vietineData(new Date(u.laikas)), men);
   const { dalimsMen, darbuiMen, kmRiba } = u.garantija;
   return {
     ...(dalimsMen && { dalimsIki: po(dalimsMen) }),
     ...(darbuiMen && { darbuiIki: po(darbuiMen) }),
-    ...(kmRiba !== undefined && b.irodymai.rida !== undefined && { kmIki: b.irodymai.rida + kmRiba }),
+    // 0 – ridos riba nenurodyta, o ne „garantija baigiasi ties dabartine rida“.
+    ...(kmRiba && b.irodymai.rida !== undefined && { kmIki: b.irodymai.rida + kmRiba }),
   };
 }
 
