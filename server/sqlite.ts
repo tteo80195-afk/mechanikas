@@ -1,0 +1,313 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { VersijosKonfliktas, type Saugykla } from '../src/data/saugykla';
+import type { Byla, Eilute, Nuotrauka, Tiekejas } from '../src/domain/tipai';
+import type { Pranesimas } from '../src/integrations/sasajos';
+import schema from './schema.sql?raw';
+
+type Eil = Record<string, any>;
+
+/** SQL NULL → laukas praleidžiamas. */
+const be = <T>(o: Eil): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined)) as T;
+
+export const santrauka = (raktas: string) => createHash('sha256').update(raktas).digest('hex');
+export const naujasRaktas = () => randomBytes(32).toString('base64url');
+
+export class SqliteSaugykla implements Saugykla {
+  private db: DatabaseSync;
+
+  constructor(kelias = ':memory:') {
+    this.db = new DatabaseSync(kelias);
+    this.db.exec(schema);
+  }
+
+  uzdaryti(): void {
+    this.db.close();
+  }
+
+  private visi(sql: string, ...p: SQLInputValue[]): Eil[] {
+    return this.db.prepare(sql).all(...p) as Eil[];
+  }
+  private vienas(sql: string, ...p: SQLInputValue[]): Eil | undefined {
+    return this.db.prepare(sql).get(...p) as Eil | undefined;
+  }
+  private run(sql: string, ...p: (SQLInputValue | undefined)[]): void {
+    this.db.prepare(sql).run(...p.map((x) => x ?? null));
+  }
+  private iterpti(lentele: string, o: Eil): void {
+    const k = Object.keys(o);
+    this.run(`INSERT INTO ${lentele} (${k.join(',')}) VALUES (${k.map(() => '?').join(',')})`, ...Object.values(o));
+  }
+  private atomiskai<T>(f: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const r = f();
+      this.db.exec('COMMIT');
+      return r;
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
+  /* ---------- Tiekėjai ---------- */
+
+  async tiekejai(): Promise<Tiekejas[]> {
+    return this.visi('SELECT * FROM tiekejai').map((r) => be<Tiekejas>({
+      id: r.id, pavadinimas: r.pavadinimas, vaidmuo: r.vaidmuo, miestas: r.miestas, spindulysKm: r.spindulys_km,
+      demo: Boolean(r.demo),
+      specializacijos: this.visi('SELECT specializacija FROM tiekejo_specializacijos WHERE tiekejas_id=? ORDER BY eil_nr', r.id)
+        .map((x) => x.specializacija),
+      patikrinimas: r.patikr_data
+        ? { data: r.patikr_data, kasTikrino: r.patikr_kas, saltinis: r.patikr_saltinis, irasas: r.patikr_irasas }
+        : undefined,
+    }));
+  }
+
+  async issaugotiTiekeja(t: Tiekejas): Promise<void> {
+    this.atomiskai(() => {
+      const p = t.patikrinimas;
+      this.run(
+        `INSERT INTO tiekejai (id,pavadinimas,vaidmuo,miestas,spindulys_km,demo,patikr_data,patikr_kas,patikr_saltinis,patikr_irasas)
+         VALUES (?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET pavadinimas=excluded.pavadinimas, vaidmuo=excluded.vaidmuo, miestas=excluded.miestas,
+           spindulys_km=excluded.spindulys_km, demo=excluded.demo, patikr_data=excluded.patikr_data,
+           patikr_kas=excluded.patikr_kas, patikr_saltinis=excluded.patikr_saltinis, patikr_irasas=excluded.patikr_irasas`,
+        t.id, t.pavadinimas, t.vaidmuo, t.miestas, t.spindulysKm, Number(t.demo),
+        p?.data, p?.kasTikrino, p?.saltinis, p?.irasas,
+      );
+      this.run('DELETE FROM tiekejo_specializacijos WHERE tiekejas_id=?', t.id);
+      t.specializacijos.forEach((s, i) => this.iterpti('tiekejo_specializacijos', { tiekejas_id: t.id, eil_nr: i, specializacija: s }));
+    });
+  }
+
+  /* ---------- Nuotraukos ---------- */
+
+  async nuotrauka(id: string): Promise<Nuotrauka | undefined> {
+    const r = this.vienas('SELECT * FROM nuotraukos WHERE id=?', id);
+    return r && { id: r.id, dataUrl: r.data_url, ikelta: r.ikelta };
+  }
+
+  async pridetiNuotrauka(n: Nuotrauka): Promise<void> {
+    this.run('INSERT OR IGNORE INTO nuotraukos (id,data_url,ikelta) VALUES (?,?,?)', n.id, n.dataUrl, n.ikelta);
+  }
+
+  /* ---------- Bylos ---------- */
+
+  async bylos(): Promise<Byla[]> {
+    return this.visi('SELECT * FROM bylos').map((r) => this.surinkti(r));
+  }
+
+  async byla(id: string): Promise<Byla | undefined> {
+    const r = this.vienas('SELECT * FROM bylos WHERE id=?', id);
+    return r && this.surinkti(r);
+  }
+
+  private eilutes(savininkas: string, id: string): Eilute[] {
+    return this.visi('SELECT * FROM eilutes WHERE savininkas=? AND savininko_id=? ORDER BY eil_nr', savininkas, id).map((r) =>
+      r.rusis === 'dalis'
+        ? { id: r.eilutes_id, rusis: 'dalis', pavadinimas: r.pavadinimas, daliesTipas: r.dalies_tipas, kiekisX100: r.kiekis_x100, vienetoKainaCt: r.kaina_ct }
+        : { id: r.eilutes_id, rusis: 'darbas', pavadinimas: r.pavadinimas, valandosX100: r.kiekis_x100, ikainisCt: r.kaina_ct });
+  }
+
+  private surinkti(r: Eil): Byla {
+    const id: string = r.id;
+    const pagal = (lentele: string) => this.visi(`SELECT * FROM ${lentele} WHERE byla_id=? ORDER BY eil_nr`, id);
+    const foto = (paskirtis: string, pakeitimas = '') =>
+      this.visi('SELECT nuotrauka_id FROM bylos_nuotraukos WHERE byla_id=? AND paskirtis=? AND pakeitimo_id=? ORDER BY eil_nr', id, paskirtis, pakeitimas)
+        .map((x) => x.nuotrauka_id as string);
+    const pv = this.vienas('SELECT * FROM patvirtinimai WHERE byla_id=?', id);
+    const u = this.vienas('SELECT * FROM uzbaigimai WHERE byla_id=?', id);
+    const a = this.vienas('SELECT * FROM atsiliepimai WHERE byla_id=?', id);
+
+    return be<Byla>({
+      id, versija: r.versija, sukurta: r.sukurta, demo: Boolean(r.demo),
+      klientas: { vardas: r.kliento_vardas, telefonas: r.kliento_telefonas },
+      automobilis: be({ valstybinisNr: r.valstybinis_nr, marke: r.marke, modelis: r.modelis, metai: r.metai, vin: r.vin }),
+      miestas: r.miestas, specializacija: r.specializacija, aprasymas: r.aprasymas, busena: r.busena,
+      nuotraukos: foto('gedimas'),
+      samatos: pagal('samatos').map((s) => ({
+        id: s.id, tiekejasId: s.tiekejas_id, sukurta: s.sukurta, diagnoze: s.diagnoze, eilutes: this.eilutes('samata', s.id),
+        galiojaIki: s.galioja_iki, pabaigosData: s.pabaigos_data, busena: s.busena,
+      })),
+      patvirtinimas: pv && {
+        samataId: pv.samata_id, tiekejasId: pv.tiekejas_id, laikas: pv.laikas, sumaCt: pv.suma_ct,
+        eilutes: this.eilutes('patvirtinimas', id), pabaigosData: pv.pabaigos_data,
+      },
+      pakeitimai: pagal('pakeitimai').map((p) => be({
+        id: p.id, sukurta: p.sukurta, priezastis: p.priezastis, nuotraukos: foto('pakeitimas', p.id),
+        ankstesnesEilutes: this.eilutes('pakeitimas_buvo', p.id), eilutes: this.eilutes('pakeitimas', p.id),
+        ankstesneSumaCt: p.ankstesne_suma_ct, naujaSumaCt: p.nauja_suma_ct,
+        ankstesnePabaigosData: p.ankstesne_pabaigos_data, pabaigosData: p.pabaigos_data, busena: p.busena, atsakyta: p.atsakyta,
+      })),
+      irodymai: be({
+        pries: foto('pries'), po: foto('po'), rida: r.rida, senosDalys: r.senos_dalys,
+        daliuNumeriai: Object.fromEntries(this.visi('SELECT * FROM daliu_numeriai WHERE byla_id=?', id).map((x) => [x.eilutes_id, x.numeris])),
+      }),
+      uzbaigimas: u && be({
+        laikas: u.laikas, galutineSumaCt: u.galutine_suma_ct, patvirtintaSumaCt: u.patvirtinta_suma_ct,
+        skirtumasCt: u.skirtumas_ct, laiku: Boolean(u.laiku), klientoNurodytaSumaCt: u.kliento_suma_ct,
+        garantija: be({ dalimsMen: u.garantija_dalims_men, darbuiMen: u.garantija_darbui_men, kmRiba: u.garantija_km, salygos: u.garantijos_salygos }),
+      }),
+      antraNuomone: r.antra_samata_id
+        ? { samataId: r.antra_samata_id, laikas: r.antra_laikas, rodytiSamata: Boolean(r.antra_rodyti) }
+        : undefined,
+      nuomones: pagal('nuomones').map((n) => ({ id: n.id, tiekejasId: n.tiekejas_id, laikas: n.laikas, tekstas: n.tekstas })),
+      daliuPasiulymai: pagal('daliu_pasiulymai').map((d) => ({
+        id: d.id, tiekejasId: d.tiekejas_id, laikas: d.laikas, pavadinimas: d.pavadinimas, daliesTipas: d.dalies_tipas,
+        kainaCt: d.kaina_ct, daliesNumeris: d.dalies_numeris,
+      })),
+      atsiliepimas: a && be({
+        tekstas: a.tekstas, laikas: a.laikas,
+        atsakymas: a.atsakymo_tekstas ? { tekstas: a.atsakymo_tekstas, laikas: a.atsakymo_laikas } : undefined,
+      }),
+      zurnalas: pagal('zurnalas').map((z) => ({ laikas: z.laikas, kas: z.kas, tekstas: z.tekstas })),
+    });
+  }
+
+  async issaugotiByla(byla: Byla): Promise<Byla> {
+    const nauja = { ...byla, versija: byla.versija + 1 };
+    this.atomiskai(() => this.irasyti(nauja, byla.versija));
+    return nauja;
+  }
+
+  private irasyti(b: Byla, buvusiVersija: number): void {
+    const id = b.id;
+    const buvo = this.vienas('SELECT versija FROM bylos WHERE id=?', id);
+    if ((buvo?.versija ?? 0) !== buvusiVersija) throw new VersijosKonfliktas();
+
+    const { automobilis: a, irodymai: i, antraNuomone: an } = b;
+    const eilute: Eil = {
+      id, versija: b.versija, sukurta: b.sukurta, demo: Number(b.demo), kliento_vardas: b.klientas.vardas,
+      kliento_telefonas: b.klientas.telefonas, valstybinis_nr: a.valstybinisNr, marke: a.marke, modelis: a.modelis,
+      metai: a.metai, vin: a.vin, miestas: b.miestas, specializacija: b.specializacija, aprasymas: b.aprasymas,
+      busena: b.busena, rida: i.rida, senos_dalys: i.senosDalys, antra_samata_id: an?.samataId, antra_laikas: an?.laikas,
+      antra_rodyti: an && Number(an.rodytiSamata),
+    };
+    const k = Object.keys(eilute);
+    this.run(
+      `INSERT INTO bylos (${k.join(',')}) VALUES (${k.map(() => '?').join(',')})
+       ON CONFLICT(id) DO UPDATE SET ${k.slice(1).map((x) => `${x}=excluded.${x}`).join(',')}`,
+      ...Object.values(eilute),
+    );
+
+    for (const l of ['samatos', 'patvirtinimai', 'pakeitimai', 'eilutes', 'bylos_nuotraukos', 'daliu_numeriai', 'uzbaigimai', 'nuomones', 'daliu_pasiulymai', 'atsiliepimai']) {
+      this.run(`DELETE FROM ${l} WHERE byla_id=?`, id);
+    }
+
+    const eilutes = (savininkas: string, savininkoId: string, sar: Eilute[]) => sar.forEach((e, n) => this.iterpti('eilutes', {
+      byla_id: id, savininkas, savininko_id: savininkoId, eil_nr: n, eilutes_id: e.id, rusis: e.rusis, pavadinimas: e.pavadinimas,
+      dalies_tipas: e.rusis === 'dalis' ? e.daliesTipas : null,
+      kiekis_x100: e.rusis === 'dalis' ? e.kiekisX100 : e.valandosX100,
+      kaina_ct: e.rusis === 'dalis' ? e.vienetoKainaCt : e.ikainisCt,
+    }));
+    const foto = (paskirtis: string, ids: string[], pakeitimas = '') => ids.forEach((f, n) =>
+      this.iterpti('bylos_nuotraukos', { byla_id: id, paskirtis, pakeitimo_id: pakeitimas, eil_nr: n, nuotrauka_id: f }));
+
+    foto('gedimas', b.nuotraukos);
+    foto('pries', i.pries);
+    foto('po', i.po);
+    b.samatos.forEach((s, n) => {
+      this.iterpti('samatos', {
+        id: s.id, byla_id: id, eil_nr: n, tiekejas_id: s.tiekejasId, sukurta: s.sukurta, diagnoze: s.diagnoze,
+        galioja_iki: s.galiojaIki, pabaigos_data: s.pabaigosData, busena: s.busena,
+      });
+      eilutes('samata', s.id, s.eilutes);
+    });
+    const pv = b.patvirtinimas;
+    if (pv) {
+      this.iterpti('patvirtinimai', {
+        byla_id: id, samata_id: pv.samataId, tiekejas_id: pv.tiekejasId, laikas: pv.laikas, suma_ct: pv.sumaCt, pabaigos_data: pv.pabaigosData,
+      });
+      eilutes('patvirtinimas', id, pv.eilutes);
+    }
+    b.pakeitimai.forEach((p, n) => {
+      this.iterpti('pakeitimai', {
+        id: p.id, byla_id: id, eil_nr: n, sukurta: p.sukurta, priezastis: p.priezastis, ankstesne_suma_ct: p.ankstesneSumaCt,
+        nauja_suma_ct: p.naujaSumaCt, ankstesne_pabaigos_data: p.ankstesnePabaigosData, pabaigos_data: p.pabaigosData,
+        busena: p.busena, atsakyta: p.atsakyta ?? null,
+      });
+      eilutes('pakeitimas_buvo', p.id, p.ankstesnesEilutes);
+      eilutes('pakeitimas', p.id, p.eilutes);
+      foto('pakeitimas', p.nuotraukos, p.id);
+    });
+    for (const [eilutesId, numeris] of Object.entries(i.daliuNumeriai)) {
+      this.iterpti('daliu_numeriai', { byla_id: id, eilutes_id: eilutesId, numeris });
+    }
+    const u = b.uzbaigimas;
+    if (u) {
+      this.iterpti('uzbaigimai', {
+        byla_id: id, laikas: u.laikas, galutine_suma_ct: u.galutineSumaCt, patvirtinta_suma_ct: u.patvirtintaSumaCt,
+        skirtumas_ct: u.skirtumasCt, laiku: Number(u.laiku), garantija_dalims_men: u.garantija.dalimsMen,
+        garantija_darbui_men: u.garantija.darbuiMen, garantija_km: u.garantija.kmRiba ?? null,
+        garantijos_salygos: u.garantija.salygos, kliento_suma_ct: u.klientoNurodytaSumaCt ?? null,
+      });
+    }
+    b.nuomones.forEach((x, n) => this.iterpti('nuomones', {
+      id: x.id, byla_id: id, eil_nr: n, tiekejas_id: x.tiekejasId, laikas: x.laikas, tekstas: x.tekstas,
+    }));
+    b.daliuPasiulymai.forEach((d, n) => this.iterpti('daliu_pasiulymai', {
+      id: d.id, byla_id: id, eil_nr: n, tiekejas_id: d.tiekejasId, laikas: d.laikas, pavadinimas: d.pavadinimas,
+      dalies_tipas: d.daliesTipas, kaina_ct: d.kainaCt, dalies_numeris: d.daliesNumeris,
+    }));
+    const at = b.atsiliepimas;
+    if (at) {
+      this.iterpti('atsiliepimai', {
+        byla_id: id, tekstas: at.tekstas, laikas: at.laikas,
+        atsakymo_tekstas: at.atsakymas?.tekstas ?? null, atsakymo_laikas: at.atsakymas?.laikas ?? null,
+      });
+    }
+    const turima = this.vienas('SELECT COUNT(*) AS n FROM zurnalas WHERE byla_id=?', id)!.n as number;
+    b.zurnalas.slice(turima).forEach((z, n) => this.iterpti('zurnalas', { byla_id: id, eil_nr: turima + n, ...z }));
+  }
+
+  /* ---------- Raktai, webhookai, pranešimai ---------- */
+
+  tiekejoRaktas(tiekejasId: string, dabar = new Date()): string {
+    const raktas = naujasRaktas();
+    this.iterpti('api_raktai', { santrauka: santrauka(raktas), tiekejas_id: tiekejasId, sukurta: dabar.toISOString() });
+    return raktas;
+  }
+
+  klientoRaktas(bylaId: string): string {
+    const raktas = naujasRaktas();
+    this.iterpti('kliento_raktai', { santrauka: santrauka(raktas), byla_id: bylaId });
+    return raktas;
+  }
+
+  kieno(raktas: string): { tiekejasId: string } | { bylaId: string } | undefined {
+    const s = santrauka(raktas);
+    const t = this.vienas('SELECT tiekejas_id FROM api_raktai WHERE santrauka=?', s);
+    if (t) return { tiekejasId: t.tiekejas_id };
+    const k = this.vienas('SELECT byla_id FROM kliento_raktai WHERE santrauka=?', s);
+    return k && { bylaId: k.byla_id };
+  }
+
+  irasytiWebhook(tiekejasId: string, url: string): string {
+    const paslaptis = naujasRaktas();
+    this.run(
+      `INSERT INTO webhookai (tiekejas_id,url,paslaptis) VALUES (?,?,?)
+       ON CONFLICT(tiekejas_id) DO UPDATE SET url=excluded.url, paslaptis=excluded.paslaptis`,
+      tiekejasId, url, paslaptis,
+    );
+    return paslaptis;
+  }
+
+  trintiWebhook(tiekejasId: string): void {
+    this.run('DELETE FROM webhookai WHERE tiekejas_id=?', tiekejasId);
+  }
+
+  webhook(tiekejasId: string): { url: string; paslaptis: string } | undefined {
+    const r = this.vienas('SELECT url, paslaptis FROM webhookai WHERE tiekejas_id=?', tiekejasId);
+    return r && { url: r.url, paslaptis: r.paslaptis };
+  }
+
+  iEile(p: Pranesimas, dabar = new Date()): void {
+    this.iterpti('pranesimai', { sukurta: dabar.toISOString(), ...p });
+  }
+
+  neissiusti(): Pranesimas[] {
+    return this.visi('SELECT kanalas, gavejas, tema, tekstas FROM pranesimai WHERE issiusta IS NULL ORDER BY id')
+      .map((r) => ({ ...r }) as Pranesimas);
+  }
+}
