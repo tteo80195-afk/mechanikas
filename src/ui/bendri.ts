@@ -56,9 +56,10 @@ export function garantijaZodziais(g: ZadamaGarantija | undefined): string {
   return `dalims ${men(g?.dalimsMen)}, darbui ${men(g?.darbuiMen)}`;
 }
 
-export const data = (t: string) => vietineData(new Date(t));
+// Sugadinta data parodoma kaip yra, o ne sugriauna visą vaizdą.
+export const data = (t: string) => (Number.isNaN(Date.parse(t)) ? t : vietineData(new Date(t)));
 export const laikas = (t: string) =>
-  new Date(t).toLocaleString('lt-LT', { dateStyle: 'short', timeStyle: 'short' });
+  (Number.isNaN(Date.parse(t)) ? t : new Date(t).toLocaleString('lt-LT', { dateStyle: 'short', timeStyle: 'short' }));
 
 const SPRENDIMAS = { priimta: 'Priima', apziura: 'Kviečia apžiūrai', atmesta: 'Nepriima' } as const;
 

@@ -20,7 +20,7 @@ export async function apie(ctx: Ctx): Promise<Vaizdas> {
       <p>Sąmata, jūsų patvirtinimai, nuotraukos ir galutinė suma – vienoje vietoje.</p>
       ${laukia > 0 && html`<a class="korta svarbu" href="#/klientas"><b>Laukia jūsų patvirtinimo: ${laukia}</b> – atidaryti bylas</a>`}
       <a class="mygtukas pilnas" href="${manu ? '#/mano' : '#/mano/nauja'}">Atiduodu automobilį į servisą</a>
-      <p class="pastaba">Veikia su bet kuriuo servisu: įsirašote, ką sutarėte, ir turite įrodymus. Įrašai lieka tik šiame telefone.</p>
+      <p class="pastaba">Veikia su bet kuriuo servisu: įsirašote, ką ir kada sutarėte, su nuotraukomis. Įrašai lieka tik šiame telefone.</p>
       <a class="mygtukas pilnas antrinis" href="#/klientas/naujas">Aprašyti gedimą</a>
       <a class="mygtukas pilnas antrinis" href="#/lenta">Esu servisas ar meistras</a>
       <p class="pastaba">Tai bandomoji versija: tiekėjai su žyma DEMO išgalvoti, tikrų paskyrų nėra,

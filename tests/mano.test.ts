@@ -3,8 +3,8 @@ import { ManoPaslauga } from '../src/app/mano';
 import { AtmintiesSaugykla } from '../src/data/atmintis';
 import { iKopija, skaitytiKopija } from '../src/data/atsargine';
 import {
-  atsakytiSkambuti, atsauktiIrasa, manoBusena, manoSumos, pridetiIrasa, sukurtiManoByla, zinuteServisui, type ManoByla,
-  type NaujasIrasas,
+  atsakytiSkambuti, atsauktiIrasa, manoBusena, manoSumos, papildytiIrasa, pridetiIrasa, sukurtiManoByla, taisytiManoByla, zinuteServisui,
+  type ManoByla, type NaujasIrasas,
 } from '../src/domain/mano';
 import { FOTO } from './nuotraukos';
 import { DABAR } from './pagalba';
@@ -26,15 +26,38 @@ describe('savarankiška byla: taisyklės', () => {
 
   it('skirtumas: sąskaita prieš pradinę sumą ir sutiktus papildomus darbus', () => {
     const b = sudeti(nauja(), samata, skambutis(8000, 'sutikau'), skambutis(5000, 'nesutikau'), skambutis(undefined, 'neatsakiau'),
-      { ...bendra, tipas: 'atsiemimas', sumaCt: 25000, senosDalys: 'negavau' });
+      { ...bendra, tipas: 'saskaita', sumaCt: 25000 });
+    expect(manoBusena(b)).toBe('ruosiamasi');
+    expect(manoBusena(sudeti(b, { ...bendra, tipas: 'atsiemimas', senosDalys: 'negavau' }))).toBe('atsiimta');
     expect(manoSumos(b)).toEqual({
       pradineCt: 12000, papildomaiCt: 8000, beKainos: 0, neatsakyta: 1, sutartaCt: 20000, galutineCt: 25000, skirtumasCt: 5000,
     });
-    expect(manoBusena(b)).toBe('atsiimta');
+  });
+
+  it('sutikus su darbu be kainos permoka neskelbiama, kol kaina neįrašyta', () => {
+    let b = sudeti(nauja(), samata, skambutis(undefined, 'sutikau'), { ...bendra, tipas: 'saskaita', sumaCt: 25000 });
+    expect(manoSumos(b).skirtumasCt).toBeUndefined();
+    b = papildytiIrasa(b, b.irasai[1]!.id, { sumaCt: 13000 }, DABAR);
+    expect(manoSumos(b).skirtumasCt).toBe(0);
+    expect(() => papildytiIrasa(b, b.irasai[1]!.id, { sumaCt: 1 }, DABAR)).toThrow(/jau įrašyta/);
+  });
+
+  it('trūkstamą sąmatos sumą ir terminą galima įrašyti vėliau', () => {
+    const tik = sudeti(nauja(), { ...samata, sumaCt: undefined, terminas: undefined, nuotraukos: ['f'] } as NaujasIrasas);
+    const b = papildytiIrasa(tik, tik.irasai[0]!.id, { sumaCt: 5000, terminas: '2026-01-20' }, DABAR);
+    expect(b.irasai[0]).toMatchObject({ sumaCt: 5000, terminas: '2026-01-20', papildyta: DABAR.toISOString() });
+  });
+
+  it('duomenis taisyti galima, o senos reikšmės lieka', () => {
+    const b = nauja();
+    const t = taisytiManoByla(b, { ...b, servisoTel: '+370 611 11111' }, DABAR);
+    expect(t.servisoTel).toBe('+370 611 11111');
+    expect(t.taisymai).toEqual([{ laikas: DABAR.toISOString(), buvo: { servisoTel: '+370 600 00000' } }]);
+    expect(() => taisytiManoByla(t, t, DABAR)).toThrow(/Niekas/);
   });
 
   it('be pradinės sumos skirtumas neskaičiuojamas; sutikta be kainos pažymima', () => {
-    const b = sudeti(nauja(), skambutis(undefined, 'sutikau'), { ...bendra, tipas: 'atsiemimas', sumaCt: 100, senosDalys: 'atgavau' });
+    const b = sudeti(nauja(), skambutis(undefined, 'sutikau'), { ...bendra, tipas: 'saskaita', sumaCt: 100 });
     expect(manoSumos(b)).toEqual({ papildomaiCt: 0, beKainos: 1, neatsakyta: 0, galutineCt: 100 });
   });
 
@@ -90,6 +113,12 @@ describe('savarankiška byla: saugojimas', () => {
     expect(await s.nuotrauka(foto)).toBeUndefined();
   });
 
+  it('nepavykus pirmam įrašui byla nesukuriama', async () => {
+    const p = new ManoPaslauga(new AtmintiesSaugykla(), () => DABAR);
+    await expect(p.sukurti(nauja(), { ...samata, sumaCt: 2e9 } as NaujasIrasas)).rejects.toThrow(/suma/);
+    expect(await p.sarasas()).toEqual([]);
+  });
+
   it('atkuriant kopiją mano bylos tikrinamos; sena kopija be jų tinka', async () => {
     const s = new AtmintiesSaugykla();
     const p = new ManoPaslauga(s, () => DABAR);
@@ -102,6 +131,8 @@ describe('savarankiška byla: saugojimas', () => {
       return () => skaitytiKopija(JSON.stringify(k));
     };
     expect(sugadinta((x) => { x.irasai[0].tipas = 'kitas'; })).toThrow(/netinka/);
+    expect(sugadinta((x) => { x.sukurta = 'x'; })).toThrow(/netinka/);
+    expect(sugadinta((x) => { x.irasai[0].ivyko = '2026-99-99'; })).toThrow(/netinka/);
     expect(sugadinta((x) => { x.irasai[0].sumaCt = '<img>'; })).toThrow(/netinka/);
     expect(sugadinta((x) => { x.id = '"><script>'; })).toThrow(/netinka/);
     delete kopija.manoBylos;

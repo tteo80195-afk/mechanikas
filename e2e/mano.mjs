@@ -63,40 +63,72 @@ try {
   await sf.getByLabel('Dar neatsakiau').check();
   await sf.getByRole('button', { name: 'Įrašyti siūlymą' }).click();
   await tekstas('Neatsakytų siūlymų: 1.');
+  // Sutikimas vienu netyčiniu bakstelėjimu neįrašomas
+  page.once('dialog', (d) => d.dismiss());
   await page.getByRole('button', { name: 'Sutinku', exact: true }).click();
-  await tekstas('Iš viso sutarta');
+  await page.waitForTimeout(300);
+  await tekstas('Neatsakytų siūlymų: 1.');
+  page.once('dialog', (d) => { assert.match(d.message(), /SUTIKOTE su „Keisti priekinius diskus“, papildomai 80,00/); d.accept(); });
+  await page.getByRole('button', { name: 'Sutinku', exact: true }).click();
+  await page.locator('[data-atsakymas]').waitFor({ state: 'detached' });
   const zinute = page.locator('.zinute', { has: page.locator('textarea') }).first();
   await zinute.locator('summary').click();
   assert.match(await zinute.locator('textarea').inputValue(), /sutinku su „Keisti priekinius diskus“, papildomai 80,00/);
   assert.match(await zinute.getByRole('link', { name: 'Atidaryti SMS' }).getAttribute('href'), /^sms:\+37060000000\?&body=D/);
 
-  // Atsiėmimas ir skirtumas
-  await atskleisti('Atsiimu automobilį');
-  const af = forma('mano-atsiemimas');
-  await af.locator('[name=suma]').fill('250');
-  await af.getByLabel('Negavau').check();
-  await af.locator('[name=foto]').setInputFiles(await foto('sąskaita'));
-  await af.getByRole('button', { name: 'Įrašyti atsiėmimą' }).click();
+  // Sąskaita ir skirtumas; automobilis dar neatsiimtas
+  await atskleisti('Gavau sąskaitą');
+  const cf = forma('mano-saskaita');
+  await cf.locator('[name=suma]').fill('250');
+  await cf.locator('[name=foto]').setInputFiles(await foto('sąskaita'));
+  await cf.getByRole('button', { name: 'Įrašyti sąskaitą' }).click();
   await tekstas('didesnė, nei sutarėte');
   assert.match(await page.locator('.palyginimas').innerText(), /50,00/);
+  assert.equal(await page.locator('.zyma', { hasText: 'Atsiimtas' }).count(), 0);
+
+  // Pamirštas skambutis be kainos: permoka nebeskelbiama, kol kaina neįrašyta
+  await atskleisti('Servisas siūlo papildomą darbą ar didina kainą');
+  await sf.locator('[name=prase]').fill('Stabdžių skystis');
+  await sf.getByLabel('Sutikau', { exact: true }).check();
+  await sf.getByRole('button', { name: 'Įrašyti siūlymą' }).click();
+  await tekstas('iš šių įrašų spręsti negalima');
+  assert.equal(await page.locator('.palyginimas').count(), 0);
+  const be = page.locator('article', { hasText: 'Stabdžių skystis' }).locator('.papildymas');
+  await be.locator('summary').click();
+  await be.locator('[name=suma]').fill('20');
+  await be.getByRole('button', { name: 'Papildyti' }).click();
+  await tekstas('didesnė, nei sutarėte');
+  assert.match(await page.locator('.palyginimas').innerText(), /30,00/);
+
+  // Atsiėmimas
+  await atskleisti('Atsiimu automobilį');
+  const af = forma('mano-atsiemimas');
+  await af.getByLabel('Negavau').check();
+  await af.getByRole('button', { name: 'Įrašyti atsiėmimą' }).click();
+  await af.waitFor({ state: 'detached' });
   await ekranas('byla');
+
+  // Suklydus telefono numeriu duomenis galima pataisyti, sena reikšmė lieka
+  await atskleisti('Taisyti serviso ar automobilio duomenis');
+  await forma('mano-taisyti').locator('[name=tel]').fill('+370 611 11111');
+  await forma('mano-taisyti').getByRole('button', { name: 'Išsaugoti pataisymą' }).click();
+  await tekstas('Telefonas buvo: „+370 600 00000“');
 
   // Klaidingas įrašas atšaukiamas, bet lieka matomas ir nebeskaičiuojamas
   page.once('dialog', (d) => d.accept());
-  await page.locator('article', { hasText: 'Automobilis atsiimtas' }).getByRole('button', { name: /atšaukti/ }).click();
+  await page.locator('article', { hasText: 'Prašoma sumokėti' }).getByRole('button', { name: /atšaukti/ }).click();
   await tekstas('Atšaukta');
   assert.equal(await page.locator('.palyginimas').count(), 0);
-  await atskleisti('Atsiimu automobilį');
-  await af.locator('[name=suma]').fill('230');
-  await af.getByLabel('Atgavau').check();
-  await af.getByRole('button', { name: 'Įrašyti atsiėmimą' }).click();
+  await atskleisti('Gavau sąskaitą');
+  await cf.locator('[name=suma]').fill('230');
+  await cf.getByRole('button', { name: 'Įrašyti sąskaitą' }).click();
   await tekstas('didesnė, nei sutarėte');
 
   // Suvestinė ginčui
   await page.getByRole('link', { name: 'Suvestinė ginčui' }).click();
   await mygtukas('Spausdinti / išsaugoti PDF').waitFor();
   const s = await page.locator('.suvestine').innerText();
-  for (const x of [SERVISAS, 'servisas nepatvirtino', 'Keisti priekinius diskus', 'Atšaukta', '230,00', '150000 km']) assert.ok(s.includes(x), x);
+  for (const x of [SERVISAS, 'servisas nepatvirtino', 'Keisti priekinius diskus', 'Atšaukta', '230,00', '150000 km', 'pagal šio telefono laikrodį', 'Telefonas buvo']) assert.ok(s.includes(x), x);
   assert.ok(await page.locator('.suvestine img').evaluateAll((a) => a.length >= 3 && a.every((i) => i.naturalWidth > 0)));
   await ekranas('suvestine');
 

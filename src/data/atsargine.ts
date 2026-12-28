@@ -43,6 +43,12 @@ const tekstas = (x: unknown, k: string): string => {
   reikia(typeof x === 'string' && x.length <= 5000, k);
   return x;
 };
+/** Netinkama data sugriautų vaizdą, kuris ją formatuoja. */
+const laikoZyma = (x: unknown, k: string): string => {
+  const t = tekstas(x, k);
+  reikia(/^\d{4}-\d{2}-\d{2}/.test(t) && !Number.isNaN(Date.parse(t)), k);
+  return t;
+};
 const id = (x: unknown, k: string): string => {
   reikia(typeof x === 'string' && /^[\w-]{1,64}$/.test(x), k);
   return x;
@@ -109,8 +115,8 @@ function byla(x: unknown, tiekejai: Set<string>): Byla {
   const a = obj(b.automobilis, 'automobilis');
   const i = obj(b.irodymai, 'įrodymai');
   return be<Byla>({
-    id: id(b.id, 'byla'), versija: sveikas(b.versija, 'versija'), sukurta: tekstas(b.sukurta, 'data'), demo: logine(b.demo, 'demo'),
-    nuasmeninta: gal(b.nuasmeninta, (v) => tekstas(v, 'data')),
+    id: id(b.id, 'byla'), versija: sveikas(b.versija, 'versija'), sukurta: laikoZyma(b.sukurta, 'data'), demo: logine(b.demo, 'demo'),
+    nuasmeninta: gal(b.nuasmeninta, (v) => laikoZyma(v, 'data')),
     klientas: { vardas: tekstas(k.vardas, 'vardas'), telefonas: tekstas(k.telefonas, 'telefonas') },
     automobilis: be({
       valstybinisNr: tekstas(a.valstybinisNr, 'numeris'), marke: tekstas(a.marke, 'markė'), modelis: tekstas(a.modelis, 'modelis'),
@@ -122,17 +128,17 @@ function byla(x: unknown, tiekejai: Set<string>): Byla {
     samatos: sarasas(b.samatos, (v) => {
       const s = obj(v, 'sąmata');
       return {
-        id: id(s.id, 'sąmata'), tiekejasId: tid(s.tiekejasId), sukurta: tekstas(s.sukurta, 'data'),
-        diagnoze: tekstas(s.diagnoze, 'diagnozė'), eilutes: eilutes(s.eilutes), galiojaIki: tekstas(s.galiojaIki, 'data'),
-        pabaigosData: tekstas(s.pabaigosData, 'data'),
+        id: id(s.id, 'sąmata'), tiekejasId: tid(s.tiekejasId), sukurta: laikoZyma(s.sukurta, 'data'),
+        diagnoze: tekstas(s.diagnoze, 'diagnozė'), eilutes: eilutes(s.eilutes), galiojaIki: laikoZyma(s.galiojaIki, 'data'),
+        pabaigosData: laikoZyma(s.pabaigosData, 'data'),
         busena: viena(s.busena, ['aktyvi', 'pakeista', 'patvirtinta', 'nepasirinkta'], 'sąmatos būsena'),
       };
     }, 'sąmatos'),
     patvirtinimas: gal(b.patvirtinimas, (v) => {
       const p = obj(v, 'patvirtinimas');
       return {
-        samataId: id(p.samataId, 'patvirtinimas'), tiekejasId: tid(p.tiekejasId), laikas: tekstas(p.laikas, 'data'),
-        sumaCt: sveikas(p.sumaCt, 'suma'), eilutes: eilutes(p.eilutes), pabaigosData: tekstas(p.pabaigosData, 'data'),
+        samataId: id(p.samataId, 'patvirtinimas'), tiekejasId: tid(p.tiekejasId), laikas: laikoZyma(p.laikas, 'data'),
+        sumaCt: sveikas(p.sumaCt, 'suma'), eilutes: eilutes(p.eilutes), pabaigosData: laikoZyma(p.pabaigosData, 'data'),
         ...(p.garantija !== undefined && { garantija: zadamaGarantija(p.garantija) }),
         ...(p.noriSenuDaliu !== undefined && { noriSenuDaliu: logine(p.noriSenuDaliu, 'senos dalys') }),
       };
@@ -140,12 +146,12 @@ function byla(x: unknown, tiekejai: Set<string>): Byla {
     pakeitimai: sarasas(b.pakeitimai, (v) => {
       const p = obj(v, 'pakeitimas');
       return be({
-        id: id(p.id, 'pakeitimas'), sukurta: tekstas(p.sukurta, 'data'), priezastis: tekstas(p.priezastis, 'priežastis'),
+        id: id(p.id, 'pakeitimas'), sukurta: laikoZyma(p.sukurta, 'data'), priezastis: tekstas(p.priezastis, 'priežastis'),
         nuotraukos: ids(p.nuotraukos, 'nuotraukos'), ankstesnesEilutes: eilutes(p.ankstesnesEilutes), eilutes: eilutes(p.eilutes),
         ankstesneSumaCt: sveikas(p.ankstesneSumaCt, 'suma'), naujaSumaCt: sveikas(p.naujaSumaCt, 'suma'),
-        ankstesnePabaigosData: tekstas(p.ankstesnePabaigosData, 'data'), pabaigosData: tekstas(p.pabaigosData, 'data'),
+        ankstesnePabaigosData: laikoZyma(p.ankstesnePabaigosData, 'data'), pabaigosData: laikoZyma(p.pabaigosData, 'data'),
         busena: viena(p.busena, ['laukia', 'patvirtinta', 'atmesta', 'automatinis'], 'pakeitimo būsena'),
-        atsakyta: gal(p.atsakyta, (z) => tekstas(z, 'data')),
+        atsakyta: gal(p.atsakyta, (z) => laikoZyma(z, 'data')),
       });
     }, 'pakeitimai'),
     irodymai: be({
@@ -158,7 +164,7 @@ function byla(x: unknown, tiekejai: Set<string>): Byla {
       const u = obj(v, 'užbaigimas');
       const g = obj(u.garantija, 'garantija');
       return be({
-        laikas: tekstas(u.laikas, 'data'), galutineSumaCt: sveikas(u.galutineSumaCt, 'suma'),
+        laikas: laikoZyma(u.laikas, 'data'), galutineSumaCt: sveikas(u.galutineSumaCt, 'suma'),
         patvirtintaSumaCt: sveikas(u.patvirtintaSumaCt, 'suma'), skirtumasCt: sveikas(u.skirtumasCt, 'suma'),
         laiku: logine(u.laiku, 'laiku'), klientoNurodytaSumaCt: gal(u.klientoNurodytaSumaCt, (z) => sveikas(z, 'suma')),
         garantija: be({
@@ -169,19 +175,19 @@ function byla(x: unknown, tiekejai: Set<string>): Byla {
     }),
     antraNuomone: gal(b.antraNuomone, (v) => {
       const n = obj(v, 'antra nuomonė');
-      return { samataId: id(n.samataId, 'antra nuomonė'), laikas: tekstas(n.laikas, 'data'), rodytiSamata: logine(n.rodytiSamata, 'antra nuomonė') };
+      return { samataId: id(n.samataId, 'antra nuomonė'), laikas: laikoZyma(n.laikas, 'data'), rodytiSamata: logine(n.rodytiSamata, 'antra nuomonė') };
     }),
     nuomones: sarasas(b.nuomones, (v) => {
       const n = obj(v, 'nuomonė');
       return be({
         id: id(n.id, 'nuomonė'), tiekejasId: tid(n.tiekejasId), samataId: gal(n.samataId, (z) => id(z, 'nuomonė')),
-        laikas: tekstas(n.laikas, 'data'), tekstas: tekstas(n.tekstas, 'nuomonė'),
+        laikas: laikoZyma(n.laikas, 'data'), tekstas: tekstas(n.tekstas, 'nuomonė'),
       });
     }, 'nuomonės'),
     daliuPasiulymai: sarasas(b.daliuPasiulymai, (v) => {
       const d = obj(v, 'dalies pasiūlymas');
       return {
-        id: id(d.id, 'pasiūlymas'), tiekejasId: tid(d.tiekejasId), laikas: tekstas(d.laikas, 'data'),
+        id: id(d.id, 'pasiūlymas'), tiekejasId: tid(d.tiekejasId), laikas: laikoZyma(d.laikas, 'data'),
         pavadinimas: tekstas(d.pavadinimas, 'pasiūlymas'), daliesTipas: viena(d.daliesTipas, ['originali', 'analogas', 'naudota'], 'dalies tipas'),
         kainaCt: sveikas(d.kainaCt, 'kaina'), daliesNumeris: tekstas(d.daliesNumeris, 'pasiūlymas'),
       };
@@ -189,23 +195,23 @@ function byla(x: unknown, tiekejai: Set<string>): Byla {
     atsiliepimas: gal(b.atsiliepimas, (v) => {
       const at = obj(v, 'komentaras');
       return be({
-        tekstas: tekstas(at.tekstas, 'komentaras'), laikas: tekstas(at.laikas, 'data'),
+        tekstas: tekstas(at.tekstas, 'komentaras'), laikas: laikoZyma(at.laikas, 'data'),
         atsakymas: gal(at.atsakymas, (z) => {
           const o = obj(z, 'atsakymas');
-          return { tekstas: tekstas(o.tekstas, 'atsakymas'), laikas: tekstas(o.laikas, 'data') };
+          return { tekstas: tekstas(o.tekstas, 'atsakymas'), laikas: laikoZyma(o.laikas, 'data') };
         }),
       });
     }),
     garantiniai: gal(b.garantiniai, (v) => sarasas(v, (x) => {
       const g = obj(x, 'kreipinys');
       return be({
-        id: id(g.id, 'kreipinys'), sukurta: tekstas(g.sukurta, 'data'), aprasymas: tekstas(g.aprasymas, 'kreipinys'),
+        id: id(g.id, 'kreipinys'), sukurta: laikoZyma(g.sukurta, 'data'), aprasymas: tekstas(g.aprasymas, 'kreipinys'),
         rida: gal(g.rida, (z) => sveikas(z, 'rida')), nuotraukos: ids(g.nuotraukos, 'nuotraukos'),
-        uzdarytas: gal(g.uzdarytas, (z) => tekstas(z, 'data')),
+        uzdarytas: gal(g.uzdarytas, (z) => laikoZyma(z, 'data')),
         zinutes: sarasas(g.zinutes, (y) => {
           const z = obj(y, 'žinutė');
           return be({
-            laikas: tekstas(z.laikas, 'data'), kas: viena(z.kas, ['klientas', 'tiekejas'], 'žinutė'), tekstas: tekstas(z.tekstas, 'žinutė'),
+            laikas: laikoZyma(z.laikas, 'data'), kas: viena(z.kas, ['klientas', 'tiekejas'], 'žinutė'), tekstas: tekstas(z.tekstas, 'žinutė'),
             sprendimas: gal(z.sprendimas, (s) => viena(s, ['priimta', 'apziura', 'atmesta'], 'sprendimas')),
           });
         }, 'žinutės'),
@@ -214,7 +220,7 @@ function byla(x: unknown, tiekejai: Set<string>): Byla {
     zurnalas: sarasas(b.zurnalas, (v) => {
       const z = obj(v, 'žurnalas');
       return be({
-        laikas: tekstas(z.laikas, 'data'), kas: viena(z.kas, ['klientas', 'tiekejas', 'sistema'], 'žurnalas'),
+        laikas: laikoZyma(z.laikas, 'data'), kas: viena(z.kas, ['klientas', 'tiekejas', 'sistema'], 'žurnalas'),
         tekstas: tekstas(z.tekstas, 'žurnalas'), matoTiekejas: gal(z.matoTiekejas, (m) => id(m, 'žurnalas')),
       });
     }, 'žurnalas'),
@@ -231,34 +237,48 @@ function manoIrasas(x: unknown): ManoIrasas {
   const tipas = viena(i.tipas, IRASU_TIPAI, 'įrašo tipas');
   const sk = (v: unknown, k: string) => gal(v, (z) => sveikas(z, k));
   const bendra = {
-    id: id(i.id, 'įrašas'), irasyta: tekstas(i.irasyta, 'data'), ivyko: tekstas(i.ivyko, 'data'),
+    id: id(i.id, 'įrašas'), irasyta: laikoZyma(i.irasyta, 'data'), ivyko: laikoZyma(i.ivyko, 'data'),
     pastaba: tekstas(i.pastaba, 'pastaba'), nuotraukos: ids(i.nuotraukos, 'nuotraukos'),
-    atsaukta: gal(i.atsaukta, (z) => tekstas(z, 'data')),
+    atsaukta: gal(i.atsaukta, (z) => laikoZyma(z, 'data')),
+    papildyta: gal(i.papildyta, (z) => laikoZyma(z, 'data')),
   };
   const savi = {
     samata: () => ({
-      sumaCt: sk(i.sumaCt, 'suma'), terminas: gal(i.terminas, (z) => tekstas(z, 'data')), budas: viena(i.budas, BUDAI, 'būdas'),
+      sumaCt: sk(i.sumaCt, 'suma'), terminas: gal(i.terminas, (z) => laikoZyma(z, 'data')), budas: viena(i.budas, BUDAI, 'būdas'),
     }),
     perdavimas: () => ({ rida: sk(i.rida, 'rida'), kuras: gal(i.kuras, (z) => viena(z, KURAS, 'kuras')) }),
     skambutis: () => ({
       prase: tekstas(i.prase, 'skambutis'), sumaCt: sk(i.sumaCt, 'suma'), atsakymas: viena(i.atsakymas, ATSAKYMAI, 'atsakymas'),
-      atsakyta: gal(i.atsakyta, (z) => tekstas(z, 'data')),
+      atsakyta: gal(i.atsakyta, (z) => laikoZyma(z, 'data')),
     }),
     pastaba: () => ({}),
-    atsiemimas: () => ({
-      sumaCt: sveikas(i.sumaCt, 'suma'), rida: sk(i.rida, 'rida'), senosDalys: viena(i.senosDalys, SENOS_DALYS_MAN, 'senos dalys'),
-    }),
+    saskaita: () => ({ sumaCt: sveikas(i.sumaCt, 'suma') }),
+    atsiemimas: () => ({ rida: sk(i.rida, 'rida'), senosDalys: viena(i.senosDalys, SENOS_DALYS_MAN, 'senos dalys') }),
   };
   return be({ tipas, ...bendra, ...savi[tipas]() }) as ManoIrasas;
+}
+
+function taisymas(x: unknown) {
+  const t = obj(x, 'taisymas');
+  const b = obj(t.buvo, 'taisymas');
+  const eil = (k: string) => gal(b[k], (z) => tekstas(z, 'taisymas'));
+  return {
+    laikas: laikoZyma(t.laikas, 'data'),
+    buvo: be({
+      servisas: eil('servisas'), servisoTel: eil('servisoTel'), automobilis: eil('automobilis'), darbas: eil('darbas'),
+      noriuSenuDaliu: gal(b.noriuSenuDaliu, (z) => logine(z, 'taisymas')),
+    }),
+  };
 }
 
 function manoByla(x: unknown): ManoByla {
   const b = obj(x, 'mano byla');
   return {
-    id: id(b.id, 'byla'), versija: sveikas(b.versija, 'versija'), sukurta: tekstas(b.sukurta, 'data'),
+    id: id(b.id, 'byla'), versija: sveikas(b.versija, 'versija'), sukurta: laikoZyma(b.sukurta, 'data'),
     servisas: tekstas(b.servisas, 'servisas'), servisoTel: tekstas(b.servisoTel, 'telefonas'),
     automobilis: tekstas(b.automobilis, 'automobilis'), darbas: tekstas(b.darbas, 'darbas'),
     noriuSenuDaliu: logine(b.noriuSenuDaliu, 'senos dalys'), irasai: sarasas(b.irasai, manoIrasas, 'įrašai'),
+    ...(b.taisymai !== undefined && { taisymai: sarasas(b.taisymai, taisymas, 'taisymai') }),
   };
 }
 
@@ -273,7 +293,7 @@ export function skaitytiKopija(turinys: string): Duomenys {
       const n = obj(v, 'nuotrauka');
       reikia(typeof n.dataUrl === 'string' && n.dataUrl.length <= 4_000_000, 'nuotrauka');
       Paslauga.tikrintiDataUrl(n.dataUrl);
-      return { id: id(n.id, 'nuotrauka'), dataUrl: n.dataUrl, ikelta: tekstas(n.ikelta, 'data') };
+      return { id: id(n.id, 'nuotrauka'), dataUrl: n.dataUrl, ikelta: laikoZyma(n.ikelta, 'data') };
     }, 'nuotraukos');
     return {
       tiekejai, nuotraukos, bylos: sarasas(d.bylos, (b) => byla(b, zinomi), 'bylos'),

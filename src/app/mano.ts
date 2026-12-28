@@ -15,12 +15,27 @@ export class ManoPaslauga {
     reikia(b, 'Byla nerasta.');
     return b;
   }
-  sukurti(n: mano.NaujaManoByla) {
-    return this.s.issaugotiManoByla(mano.sukurtiManoByla(n, this.laikrodis()));
+  private async yraNuotraukos(ids: string[]) {
+    for (const nid of ids) reikia(await this.s.nuotrauka(nid), 'Nuotrauka nerasta.');
+  }
+  /** Byla ir pirmas įrašas įrašomi vienu kartu – nepavykus nelieka pusinės bylos. */
+  async sukurti(n: mano.NaujaManoByla, pirmas?: mano.NaujasIrasas) {
+    let b = mano.sukurtiManoByla(n, this.laikrodis());
+    if (pirmas) {
+      await this.yraNuotraukos(pirmas.nuotraukos);
+      b = mano.pridetiIrasa(b, pirmas, this.laikrodis());
+    }
+    return this.s.issaugotiManoByla(b);
+  }
+  async taisyti(id: string, n: mano.NaujaManoByla) {
+    return this.s.issaugotiManoByla(mano.taisytiManoByla(await this.byla(id), n, this.laikrodis()));
   }
   async irasyti(id: string, n: mano.NaujasIrasas) {
-    for (const nid of n.nuotraukos) reikia(await this.s.nuotrauka(nid), 'Nuotrauka nerasta.');
+    await this.yraNuotraukos(n.nuotraukos);
     return this.s.issaugotiManoByla(mano.pridetiIrasa(await this.byla(id), n, this.laikrodis()));
+  }
+  async papildyti(id: string, irasoId: string, n: { sumaCt?: number; terminas?: string }) {
+    return this.s.issaugotiManoByla(mano.papildytiIrasa(await this.byla(id), irasoId, n, this.laikrodis()));
   }
   async atsaukti(id: string, irasoId: string) {
     return this.s.issaugotiManoByla(mano.atsauktiIrasa(await this.byla(id), irasoId, this.laikrodis()));

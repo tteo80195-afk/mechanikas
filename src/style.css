@@ -84,6 +84,7 @@ summary { font-weight: 700; cursor: pointer; padding: 11px 0; min-height: 44px; 
 .palyginti th[scope=row] { text-align: left; color: var(--blankus); font-weight: 600; }
 .palyginti thead th, .palyginti thead td { border-top: 0; }
 .zinute textarea { font-size: .95rem; }
+.papildymas form { margin-top: 8px; }
 .kreipinys + .kreipinys { border-top: 1px solid var(--linija, #dde3ea); margin-top: 12px; padding-top: 12px; }
 .klaida:empty, .palyginimas:empty { display: none; }
 
