@@ -155,10 +155,12 @@ export async function vykdyti(ctx: Ctx, el: HTMLElement, veiksmas: () => Promise
     }
     if (!(e instanceof DalykineKlaida)) console.error(e);
     ctx.leistiKartoti();
+    // Klaida rodoma po mygtuku, o ne iššokančiame pranešime, kuris jį uždengtų. Pradėjus taisyti dingsta.
     klaida.textContent = e instanceof Error ? e.message : String(e);
     klaida.scrollIntoView({ block: 'nearest' });
-    // Jei vartotojas jau perėjo kitur, senos formos klaidos nerodome.
-    if (el.isConnected) ctx.pranesti(klaida.textContent);
+    const isvalyti = () => { klaida.textContent = ''; };
+    el.addEventListener('input', isvalyti, { once: true });
+    el.addEventListener('change', isvalyti, { once: true });
   } finally {
     delete el.dataset.issiusta;
     mygtukai.forEach((m) => (m.disabled = false));

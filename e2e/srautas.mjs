@@ -150,7 +150,11 @@ try {
   await pf.locator('[name=priezastis]').fill('Diskai plonesni už leistiną ribą.');
   await pf.getByRole('button', { name: 'Siųsti klientui' }).click();
   await tekstas('būtina nuotrauka');
-  assert.match(await pranesimas(), /būtina nuotrauka/);
+  // Klaida – tik po mygtuku (nieko neuždengia) ir dingsta pradėjus taisyti
+  assert.equal(await pranesimas(), '');
+  assert.match(await pf.locator('.klaida').innerText(), /būtina nuotrauka/);
+  await pf.locator('[name=priezastis]').fill('Diskai plonesni už ribą.');
+  assert.equal(await pf.locator('.klaida').innerText(), '');
   await eiti(`#/klientas/byla/${id}`);
   await tekstas('Patvirtinti darbai');
   assert.equal(await pranesimas(), '', 'klaidos pranešimas turi dingti pakeitus vaizdą');

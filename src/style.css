@@ -74,7 +74,7 @@ summary { font-weight: 700; cursor: pointer; padding: 11px 0; min-height: 44px; 
 .palyginimas { font-weight: 700; font-size: .9rem; }
 .palyginimas.gerai { color: var(--gerai); }
 .palyginimas.blogai, .klaida { color: var(--blogai); }
-.klaida { font-weight: 600; }
+.klaida { font-weight: 600; scroll-margin: 80px 0 90px; }
 .klaida:empty, .palyginimas:empty { display: none; }
 
 .skirtumai { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 10px; margin: 8px 0; }
