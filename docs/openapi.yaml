@@ -292,7 +292,7 @@ paths:
         '200': { description: Gerai }
   /api/webhook:
     put:
-      summary: "Nustatyti webhook. Grąžina parašo paslaptį. Reikia serviso rakto."
+      summary: "Nustatyti webhook. Grąžina parašo paslaptį. Reikia serviso rakto. Siunčiama tik kol šis raktas galioja."
       security: [{ raktas: [] }]
       requestBody:
         required: true

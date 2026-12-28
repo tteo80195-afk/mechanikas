@@ -34,6 +34,11 @@ export class SqliteSaugykla implements Saugykla {
   private db: DatabaseSync;
 
   constructor(kelias = ':memory:') {
+    if (kelias !== ':memory:') {
+      // Bazėje yra vardai, telefonai ir webhook paslaptys – kiti kompiuterio vartotojai jos neskaito.
+      writeFileSync(kelias, '', { flag: 'a', mode: 0o600 });
+      chmodSync(kelias, 0o600);
+    }
     this.db = new DatabaseSync(kelias);
     // Jei bazę tuo metu rašo CLI komanda, palaukiama, o ne iškart metama klaida.
     this.db.exec('PRAGMA busy_timeout = 5000');
@@ -47,6 +52,7 @@ export class SqliteSaugykla implements Saugykla {
       this.db.exec('ALTER TABLE zurnalas ADD COLUMN mato_tiekejas TEXT');
     }
     this.pridetiStulpelius('nuomones', ['samata_id']);
+    this.pridetiStulpelius('webhookai', ['raktas']);
     this.pridetiStulpelius('api_raktai', ['galioja_iki', 'atsauktas']);
     this.pridetiStulpelius('kliento_raktai', ['sukurta', 'galioja_iki', 'atsauktas']);
   }
@@ -362,12 +368,13 @@ export class SqliteSaugykla implements Saugykla {
       .run(dabar.toISOString(), bylaId).changes);
   }
 
-  irasytiWebhook(tiekejasId: string, url: string): string {
+  /** Webhook gyvuoja tiek, kiek jį užregistravęs raktas: atšaukus pavogtą raktą, nutyla ir jo adresas. */
+  irasytiWebhook(tiekejasId: string, url: string, raktas: string): string {
     const paslaptis = naujasRaktas();
     this.run(
-      `INSERT INTO webhookai (tiekejas_id,url,paslaptis) VALUES (?,?,?)
-       ON CONFLICT(tiekejas_id) DO UPDATE SET url=excluded.url, paslaptis=excluded.paslaptis`,
-      tiekejasId, url, paslaptis,
+      `INSERT INTO webhookai (tiekejas_id,url,paslaptis,raktas) VALUES (?,?,?,?)
+       ON CONFLICT(tiekejas_id) DO UPDATE SET url=excluded.url, paslaptis=excluded.paslaptis, raktas=excluded.raktas`,
+      tiekejasId, url, paslaptis, santrauka(raktas),
     );
     return paslaptis;
   }
@@ -376,13 +383,22 @@ export class SqliteSaugykla implements Saugykla {
     this.run('DELETE FROM webhookai WHERE tiekejas_id=?', tiekejasId);
   }
 
-  webhook(tiekejasId: string): { url: string; paslaptis: string } | undefined {
-    const r = this.vienas('SELECT url, paslaptis FROM webhookai WHERE tiekejas_id=?', tiekejasId);
+  webhook(tiekejasId: string, dabar = new Date()): { url: string; paslaptis: string } | undefined {
+    const r = this.vienas(
+      `SELECT url, paslaptis FROM webhookai WHERE tiekejas_id=? AND EXISTS (SELECT 1 FROM api_raktai a
+         WHERE a.santrauka = webhookai.raktas AND a.atsauktas IS NULL AND (a.galioja_iki IS NULL OR a.galioja_iki > ?))`,
+      tiekejasId, dabar.toISOString(),
+    );
     return r && { url: r.url, paslaptis: r.paslaptis };
   }
 
+  /** Toks pat pranešimas, dar neišsiųstas ar ką tik įrašytas, antrą kartą į eilę nededamas. */
   iEile(p: Pranesimas, dabar = new Date()): void {
-    this.iterpti('pranesimai', { sukurta: dabar.toISOString(), ...p });
+    const yra = this.vienas(
+      'SELECT 1 FROM pranesimai WHERE kanalas=? AND gavejas=? AND tekstas=? AND (issiusta IS NULL OR sukurta > ?)',
+      p.kanalas, p.gavejas, p.tekstas, new Date(dabar.getTime() - 3_600_000).toISOString(),
+    );
+    if (!yra) this.iterpti('pranesimai', { sukurta: dabar.toISOString(), ...p });
   }
 
   neissiusti(): Pranesimas[] {

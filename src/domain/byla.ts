@@ -467,10 +467,26 @@ export function palikti(byla: Byla, tekstas: string, dabar: Date): Byla {
   return b;
 }
 
+/** Paprasta patikra, ne garantija: atpažįsta tik byloje įrašytus duomenis, parašytus be iškraipymų. */
+function yraKlientoDuomenu(b: Byla, tekstas: string): boolean {
+  const mazosios = (s: string) => s.toLocaleLowerCase('lt');
+  const zodziai = (s: string) => mazosios(s).split(/[^\p{L}\p{N}]+/u).filter((z) => z.length >= 3);
+  const vientisas = (s: string) => mazosios(s).replace(/[^\p{L}\p{N}]/gu, '');
+  const tekste = new Set(zodziai(tekstas));
+  if (zodziai(b.klientas.vardas).some((z) => tekste.has(z))) return true;
+  // Paskutiniai 8 skaitmenys sutampa ir rašant +370…, ir 8…
+  const telefonas = b.klientas.telefonas.replace(/\D/g, '').slice(-8);
+  if (telefonas.length >= 6 && tekstas.replace(/[\s\-().\/]/g, '').includes(telefonas)) return true;
+  return [b.automobilis.valstybinisNr, b.automobilis.vin ?? '']
+    .map(vientisas).some((x) => x.length >= 4 && vientisas(tekstas).includes(x));
+}
+
 export function atsakyti(byla: Byla, tiekejasId: string, tekstas: string, dabar: Date): Byla {
   reikia(byla.busena === 'uzbaigta' && byla.patvirtinimas?.tiekejasId === tiekejasId, 'Atsakyti gali tik darbą atlikęs tiekėjas.');
   reikia(tekstas.trim(), 'Įrašykite atsakymą.');
   patikrintiToną(tekstas);
+  reikia(!yraKlientoDuomenu(byla, tekstas),
+    'Atsakymas matomas visiems, todėl jame negali būti kliento asmens duomenų: vardo, telefono, valstybinio numerio ar VIN.');
   const b = kopija(byla);
   const laikas = dabar.toISOString();
   // Atsakyti galima ir be kliento komentaro – pvz., paaiškinti sumų skirtumą.

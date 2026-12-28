@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
-import type { Server } from 'node:http';
+import { request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,8 +9,9 @@ import { sukurtiServeri, type Nustatymai } from '../server/api';
 import { isvalytiNuotrauka } from '../server/foto';
 import { SqliteSaugykla } from '../server/sqlite';
 import { uzpildytiDemo } from '../src/data/demo';
+import { atsakyti, uzbaigti } from '../src/domain/byla';
 import { baitai, GIF, JPEG, PNG, SLAPTA, url, WEBP } from './nuotraukos';
-import { DABAR, naujaByla } from './pagalba';
+import { DABAR, naujaByla, suIrodymais } from './pagalba';
 
 const serveriai: Server[] = [];
 afterEach(() => serveriai.splice(0).forEach((s) => s.close()));
@@ -27,7 +28,7 @@ async function paleisti(nust: Partial<Nustatymai> = {}) {
     headers: { ...(raktas && { Authorization: `Bearer ${raktas}` }), ...(kunas !== undefined && { 'Content-Type': 'application/json' }) },
     body: kunas === undefined ? undefined : JSON.stringify(kunas),
   });
-  return { saugykla, kviesti, praeina: (ms: number) => (dabar += ms) };
+  return { saugykla, kviesti, baze, praeina: (ms: number) => (dabar += ms) };
 }
 
 describe('užklausų dažnio ribos', () => {
@@ -147,5 +148,81 @@ describe('atsarginė kopija', () => {
     atkurta.uzdaryti();
     s.uzdaryti();
     rmSync(aplankas, { recursive: true });
+  });
+});
+
+const UZKLAUSA = {
+  klientas: { vardas: 'Jonas Slaptas', telefonas: '+370 600 00000' }, automobilis: { valstybinisNr: 'ABC123', marke: 'M', modelis: 'N' },
+  miestas: 'Kaunas', specializacija: 'stabdziai', aprasymas: 'Cypia',
+};
+const SAMATA = {
+  diagnoze: 'Kaladėlės', galiojaIki: '2026-01-20', pabaigosData: '2026-01-15',
+  eilutes: [{ id: 'w', rusis: 'darbas', pavadinimas: 'Keitimas', valandosX100: 100, ikainisCt: 3000 }],
+};
+
+describe('prieigos peržiūros radiniai', () => {
+  it('raktas, atšauktas kol dar siunčiamas kūnas, veiksmo nebeatlieka', async () => {
+    const s = await paleisti();
+    const servisas = s.saugykla.tiekejoRaktas('demo-servisas', DABAR);
+    const { byla, klientoRaktas: raktas } = await (await s.kviesti('/api/bylos', undefined, UZKLAUSA)).json();
+    await s.kviesti(`/api/bylos/${byla.id}/samata`, servisas, SAMATA);
+    const samata = (await s.saugykla.byla(byla.id))!.samatos[0]!;
+    const kunas = JSON.stringify({ samataId: samata.id, sumaCt: 3000 });
+    const kodas = await new Promise<number>((ok, klaida) => {
+      const r = request(`${s.baze}/api/bylos/${byla.id}/patvirtinimas`, {
+        method: 'POST', headers: { Authorization: `Bearer ${raktas}`, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(kunas) },
+      }, (a) => ok(a.statusCode!));
+      r.on('error', klaida);
+      r.write(kunas.slice(0, 1));
+      setTimeout(() => {
+        s.saugykla.atsauktiBylosRaktus(byla.id, DABAR);
+        r.end(kunas.slice(1));
+      }, 100);
+    });
+    expect(kodas).toBe(401);
+    expect((await s.saugykla.byla(byla.id))!.busena).not.toBe('vykdoma');
+  });
+
+  it('webhook nebesiunčiamas, kai jį užregistravęs raktas atšauktas ar pasibaigęs', async () => {
+    const saugykla = new SqliteSaugykla();
+    await uzpildytiDemo(saugykla, DABAR);
+    const pirmas = saugykla.tiekejoRaktas('demo-servisas', DABAR, 10);
+    saugykla.irasytiWebhook('demo-servisas', 'https://pavyzdys.example/w', pirmas);
+    expect(saugykla.webhook('demo-servisas', DABAR)?.url).toBe('https://pavyzdys.example/w');
+    expect(saugykla.webhook('demo-servisas', new Date(DABAR.getTime() + 11 * 864e5))).toBeUndefined();
+    saugykla.atsauktiRakta(saugykla.raktai()[0]!.id, DABAR);
+    expect(saugykla.webhook('demo-servisas', DABAR)).toBeUndefined();
+  });
+
+  it('tiekėjo atsakyme negali būti kliento vardo, telefono, numerio ar VIN', () => {
+    const b = suIrodymais();
+    b.klientas = { vardas: 'Jonas Slaptas', telefonas: '+370 600 00000' };
+    b.automobilis.vin = 'WVWZZZ1JZXW000001';
+    const baigta = uzbaigti(b, 't1', {
+      galutineSumaCt: 8500, matytaPatvirtintaCt: 8500, garantija: { dalimsMen: 6, darbuiMen: 6, salygos: '' },
+    }, DABAR);
+    for (const tekstas of [
+      'Klientas Slaptas vėlavo.', 'Skambinkite 8 600 00000', 'Numeris +370-600-00000', 'Automobilis abc 123', 'VIN wvwzzz1jzxw000001',
+    ]) expect(() => atsakyti(baigta, 't1', tekstas, DABAR), tekstas).toThrow(/asmens duomen/);
+    expect(atsakyti(baigta, 't1', 'Detalė kainavo 60 eurų, laukėme 2 dienas.', DABAR).atsiliepimas?.atsakymas).toBeTruthy();
+  });
+
+  it('pakartotinai teikiama sąmata neprideda daugiau SMS į eilę', async () => {
+    const s = await paleisti();
+    const servisas = s.saugykla.tiekejoRaktas('demo-servisas', DABAR);
+    const { byla } = await (await s.kviesti('/api/bylos', undefined, UZKLAUSA)).json();
+    for (let n = 0; n < 5; n++) expect((await s.kviesti(`/api/bylos/${byla.id}/samata`, servisas, SAMATA)).status).toBe(200);
+    expect(s.saugykla.neissiusti().filter((p) => p.tema === 'gauta sąmata')).toHaveLength(1);
+  });
+
+  it('duomenų bazės failą skaito tik savininkas', () => {
+    const katalogas = mkdtempSync(join(tmpdir(), 'mechanikas-'));
+    try {
+      const kelias = join(katalogas, 'db.sqlite');
+      new SqliteSaugykla(kelias).uzdaryti();
+      expect(statSync(kelias).mode & 0o777).toBe(0o600);
+    } finally {
+      rmSync(katalogas, { recursive: true, force: true });
+    }
   });
 });

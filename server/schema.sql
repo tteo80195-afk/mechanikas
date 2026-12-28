@@ -212,7 +212,8 @@ CREATE TABLE IF NOT EXISTS kliento_raktai (
 CREATE TABLE IF NOT EXISTS webhookai (
   tiekejas_id TEXT PRIMARY KEY REFERENCES tiekejai(id) ON DELETE CASCADE,
   url TEXT NOT NULL,
-  paslaptis TEXT NOT NULL
+  paslaptis TEXT NOT NULL,
+  raktas TEXT -- jį užregistravusio rakto santrauka; negaliojant raktui nesiunčiama
 );
 -- Neišsiųsti el. laiškai ir SMS: siuntėjas prijungiamas vėliau.
 CREATE TABLE IF NOT EXISTS pranesimai (

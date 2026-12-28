@@ -35,6 +35,7 @@ interface Uzklausa {
   kunas: iv.Objektas;
   tiekejas?: Tiekejas;
   klientoByla?: string;
+  raktas?: string;
   nust: Nustatymai;
 }
 
@@ -357,7 +358,7 @@ export const MARSRUTAI: Marsrutas[] = [
     metodas: 'PUT', kelias: '/api/webhook', prieiga: 'tiekejas',
     async daryti(u) {
       const url = tikrintiWebhookUrl(iv.tekstas(u.kunas, 'url', 500), Boolean(u.nust.leistiVietiniusWebhook));
-      return { url, paslaptis: u.s.irasytiWebhook(u.tiekejas!.id, url) };
+      return { url, paslaptis: u.s.irasytiWebhook(u.tiekejas!.id, url, u.raktas!) };
     },
   },
   {
@@ -439,10 +440,12 @@ export function sukurtiServeri(nust: Nustatymai): Server {
         }
       }
 
+      const kunas = req.method === 'GET' ? {} : await skaitytiKuna(req);
+      // Kūnas gali būti siunčiamas ilgai – per tą laiką raktas galėjo būti atšauktas ar pasibaigti.
+      if (prieiga !== 'viesas' && !s.kieno(raktas!, laikrodis())) throw new ApiKlaida(401, 'Raktas nebegalioja.');
       const atsakas = await rasta.m.daryti({
-        p, s, nust, tiekejas, klientoByla, dabar: laikrodis(),
-        params: rasta.r.exec(url.pathname)!.slice(1),
-        kunas: req.method === 'GET' ? {} : await skaitytiKuna(req),
+        p, s, nust, tiekejas, klientoByla, raktas, dabar: laikrodis(),
+        params: rasta.r.exec(url.pathname)!.slice(1), kunas,
       });
       atsakyti(res, 200, atsakas);
     } catch (e) {

@@ -35,7 +35,7 @@ export async function pranestiTiekejams(
   s: SqliteSaugykla, tiekejai: Iterable<string>, ivykis: Ivykis, bylaId: string, dabar = new Date(),
 ): Promise<void> {
   await Promise.all([...new Set(tiekejai)].map(async (id) => {
-    const w = s.webhook(id);
+    const w = s.webhook(id, dabar);
     if (!w) return;
     const laikas = dabar.toISOString();
     const kunas = JSON.stringify({ ivykis, bylaId, laikas });

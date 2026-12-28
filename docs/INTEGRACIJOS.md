@@ -50,7 +50,8 @@ npm run serveris -- patikrinti TIEKEJO_ID "Kas tikrino" "Šaltinis" "Rastas įra
 
 ## Webhook
 
-`PUT /api/webhook {"url": "https://..."}` grąžina paslaptį. Kiekvienas pranešimas yra `{"ivykis","bylaId","laikas"}`,
+`PUT /api/webhook {"url": "https://..."}` grąžina paslaptį. Webhook siunčiamas tik tol, kol galioja jį užregistravęs
+raktas: atšaukus ar pasibaigus raktui, registruokite iš naujo su nauju. Kiekvienas pranešimas yra `{"ivykis","bylaId","laikas"}`,
 be asmens duomenų; daugiau informacijos gavėjas pasiima per API su savo raktu.
 
 Parašo tikrinimas (Node):
