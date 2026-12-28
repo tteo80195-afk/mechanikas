@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { VersijosKonfliktas, type Saugykla } from '../src/data/saugykla';
 import { bylosNuotraukos } from '../src/domain/byla';
+import type { Faktai } from '../src/domain/faktai';
 import type { Byla, Eilute, Nuotrauka, Tiekejas } from '../src/domain/tipai';
 import type { Pranesimas } from '../src/integrations/sasajos';
 import schema from './schema.sql?raw';
@@ -204,6 +205,34 @@ export class SqliteSaugykla implements Saugykla {
       this.trintiNuotraukas(trinamos);
     });
     return nauja;
+  }
+
+  valytiNepanaudotas(senesnesUz: Date): void {
+    const salyga = 'ikelta < ? AND id NOT IN (SELECT nuotrauka_id FROM bylos_nuotraukos)';
+    if (!this.vienas(`SELECT 1 FROM nuotraukos WHERE ${salyga}`, senesnesUz.toISOString())) return;
+    this.trinant(() => this.run(`DELETE FROM nuotraukos WHERE ${salyga}`, senesnesUz.toISOString()));
+  }
+
+  /** Tas pats, ką skaičiuoja domain/faktai.ts, bet neįkeliant visų bylų: sąrašas yra viešas. */
+  faktai(tiekejasId: string): Faktai {
+    return this.vienas(
+      `SELECT COUNT(*) AS uzbaigta,
+         COALESCE(SUM(u.galutine_suma_ct <= u.patvirtinta_suma_ct), 0) AS nevirsijoPatvirtintos,
+         COALESCE(SUM(u.galutine_suma_ct <= p.suma_ct), 0) AS nevirsijoPradines,
+         COALESCE(SUM(u.laiku), 0) AS laiku,
+         COALESCE(SUM(COALESCE(u.kliento_suma_ct, 0) > u.patvirtinta_suma_ct), 0) AS klientasNurodeDaugiau
+       FROM bylos b JOIN uzbaigimai u ON u.byla_id = b.id JOIN patvirtinimai p ON p.byla_id = b.id
+       WHERE b.busena = 'uzbaigta' AND p.tiekejas_id = ?`,
+      tiekejasId,
+    ) as unknown as Faktai;
+  }
+
+  async komentuotosBylos(tiekejasId: string): Promise<Byla[]> {
+    return this.visi(
+      `SELECT b.* FROM bylos b JOIN patvirtinimai p ON p.byla_id = b.id JOIN atsiliepimai a ON a.byla_id = b.id
+       WHERE b.busena = 'uzbaigta' AND p.tiekejas_id = ? ORDER BY b.sukurta DESC`,
+      tiekejasId,
+    ).map((r) => this.surinkti(r));
   }
 
   /* ---------- Bylos ---------- */

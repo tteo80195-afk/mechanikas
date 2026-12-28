@@ -11,9 +11,11 @@ export interface Ribos {
   nepavyke: Riba;
   /** Bylų kūrimas be rakto. */
   bylos: Riba;
+  /** Nuotraukų įkėlimas – skaičiuojama kiekvienam tiekėjui. */
+  foto: Riba;
 }
 
-export const RIBOS: Ribos = { visos: [600, 60_000], nepavyke: [20, 60_000], bylos: [30, 3_600_000] };
+export const RIBOS: Ribos = { visos: [600, 60_000], nepavyke: [20, 60_000], bylos: [30, 3_600_000], foto: [60, 3_600_000] };
 
 export class Skaitiklis {
   private langai = new Map<string, { iki: number; n: number }>();

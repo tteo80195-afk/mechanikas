@@ -208,10 +208,10 @@ describe('API', () => {
     irasymai.mockRestore();
   });
 
-  it('viešas tiekėjų sąrašas bylas skaito vieną kartą', async () => {
+  it('viešas tiekėjų sąrašas visų bylų neįkelia', async () => {
     const skaitymai = vi.spyOn(saugykla, 'bylos');
     expect((await kviesti('GET', '/api/tiekejai')).kodas).toBe(200);
-    expect(skaitymai).toHaveBeenCalledTimes(1);
+    expect(skaitymai).not.toHaveBeenCalled();
     skaitymai.mockRestore();
   });
 

@@ -8,6 +8,8 @@ import type { Byla, Nuotrauka, Tiekejas } from '../domain/tipai';
 export interface Saugykla {
   bylos(): Promise<Byla[]>;
   byla(id: string): Promise<Byla | undefined>;
+  /** Neprivaloma: tik tiekėjo užbaigtos bylos su komentaru (kad serveris neskaitytų visų). */
+  komentuotosBylos?(tiekejasId: string): Promise<Byla[]>;
   /** Įrašo, jei saugoma versija sutampa su byla.versija (0 – nauja); priešingu atveju meta VersijosKonfliktas. */
   issaugotiByla(byla: Byla): Promise<Byla>;
   tiekejai(): Promise<Tiekejas[]>;

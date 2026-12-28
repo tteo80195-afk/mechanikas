@@ -1,7 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { Paslauga } from '../src/app/paslauga';
 import { arPatikrinta, galiTeiktiSamata, matoLentoje } from '../src/domain/atranka';
-import { faktai } from '../src/domain/faktai';
 import { bylosNuotraukos, sukurtiByla, type NaujaByla } from '../src/domain/byla';
 import { DalykineKlaida, PasenesVaizdas } from '../src/domain/pagalbines';
 import { SPECIALIZACIJOS, type Byla, type Tiekejas } from '../src/domain/tipai';
@@ -25,6 +24,8 @@ export interface Nustatymai {
   laikrodis?: () => Date;
   leistiVietiniusWebhook?: boolean;
   ribos?: Partial<Ribos>;
+  /** Kiek baitų vienu metu gali būti kaupiama iš visų dar nebaigtų užklausų. */
+  buferioRiba?: number;
 }
 
 interface Uzklausa {
@@ -46,8 +47,14 @@ interface Marsrutas {
   metodas: 'GET' | 'POST' | 'PUT' | 'DELETE';
   kelias: string;
   prieiga: Prieiga;
+  /** Didžiausias kūnas baitais; didelį priima tik maršrutai, kuriais keliauja nuotraukos. */
+  kunas?: number;
   daryti(u: Uzklausa): Promise<unknown>;
 }
+
+const MAZAS_KUNAS = 256_000;
+/** Tiek elementų nė vienai tikrai užklausai neprireikia, o milijonai jų užimtų serverį sekundėms. */
+const MAX_ELEMENTU = 20_000;
 
 class Failas {
   constructor(readonly turinys: string, readonly tipas: string) {}
@@ -117,11 +124,11 @@ function nuotraukuIds(v: object): Set<string> {
   } as unknown as Byla));
 }
 
-function viesasTiekejas(bylos: Byla[], t: Tiekejas) {
+function viesasTiekejas(s: SqliteSaugykla, t: Tiekejas) {
   return {
     id: t.id, pavadinimas: t.pavadinimas, vaidmuo: t.vaidmuo, miestas: t.miestas, demo: t.demo,
     spindulysKm: t.spindulysKm, specializacijos: t.specializacijos,
-    patikrinta: arPatikrinta(t), faktai: faktai(bylos, t.id),
+    patikrinta: arPatikrinta(t), faktai: s.faktai(t.id),
   };
 }
 
@@ -152,8 +159,7 @@ export const MARSRUTAI: Marsrutas[] = [
   {
     metodas: 'GET', kelias: '/api/tiekejai', prieiga: 'viesas',
     async daryti(u) {
-      const bylos = await u.p.bylos();
-      return (await u.p.tiekejai()).map((t) => viesasTiekejas(bylos, t));
+      return (await u.p.tiekejai()).map((t) => viesasTiekejas(u.s, t));
     },
   },
   {
@@ -161,18 +167,18 @@ export const MARSRUTAI: Marsrutas[] = [
     async daryti(u) {
       const t = (await u.p.tiekejai()).find((x) => x.id === u.params[0]);
       if (!t) throw nerasta();
-      return { ...viesasTiekejas(await u.p.bylos(), t), komentarai: await u.p.komentarai(t.id) };
+      return { ...viesasTiekejas(u.s, t), komentarai: await u.p.komentarai(t.id) };
     },
   },
   {
     // Kam priklauso raktas: tiekėjui ar bylai.
     metodas: 'GET', kelias: '/api/as', prieiga: 'dalyvis',
     async daryti(u) {
-      return u.tiekejas ? { tiekejas: viesasTiekejas(await u.p.bylos(), u.tiekejas) } : { bylaId: u.klientoByla };
+      return u.tiekejas ? { tiekejas: viesasTiekejas(u.s, u.tiekejas) } : { bylaId: u.klientoByla };
     },
   },
   {
-    metodas: 'POST', kelias: '/api/bylos', prieiga: 'viesas',
+    metodas: 'POST', kelias: '/api/bylos', prieiga: 'viesas', kunas: 17_000_000,
     async daryti(u) {
       const k = u.kunas;
       const klientas = iv.objektas(k.klientas);
@@ -226,8 +232,13 @@ export const MARSRUTAI: Marsrutas[] = [
     },
   },
   {
-    metodas: 'POST', kelias: '/api/nuotraukos', prieiga: 'tiekejas',
-    daryti: async (u) => ({ id: await u.p.nuotrauka(isvalytiNuotrauka(iv.tekstas(u.kunas, 'dataUrl', 2_000_000))) }),
+    metodas: 'POST', kelias: '/api/nuotraukos', prieiga: 'tiekejas', kunas: 2_100_000,
+    async daryti(u) {
+      const dataUrl = isvalytiNuotrauka(iv.tekstas(u.kunas, 'dataUrl', 2_000_000));
+      // Įkelta, bet per parą niekur nepanaudota nuotrauka nebesaugoma.
+      u.s.valytiNepanaudotas(new Date(u.dabar.getTime() - 864e5));
+      return { id: await u.p.nuotrauka(dataUrl) };
+    },
   },
   {
     metodas: 'POST', kelias: '/api/bylos/{id}/samata', prieiga: 'tiekejas',
@@ -379,18 +390,38 @@ export const MARSRUTAI: Marsrutas[] = [
 
 const SABLONAI = MARSRUTAI.map((m) => ({ m, r: new RegExp(`^${m.kelias.replace(/\./g, '\\.').replace(/\{\w+\}/g, '([\\w-]+)')}$`) }));
 
-async function skaitytiKuna(req: IncomingMessage): Promise<iv.Objektas> {
+/** Kableliai ir atidarantys skliaustai – apytikslis elementų skaičius dar prieš skaidant JSON. */
+function peržiūrėtiElementus(x: Buffer): void {
+  let n = 0;
+  for (let i = 0; i < x.length; i++) {
+    const c = x[i];
+    if ((c === 0x2c || c === 0x5b || c === 0x7b) && ++n > MAX_ELEMENTU) throw new ApiKlaida(413, 'Per daug elementų užklausoje.');
+  }
+}
+
+async function skaitytiKuna(req: IncomingMessage, riba: number, buferis: { yra: number; riba: number }): Promise<iv.Objektas> {
+  const perDidele = () => new ApiKlaida(413, 'Per didelė užklausa.');
+  if (Number(req.headers['content-length'] ?? 0) > riba) throw perDidele();
   const dalys: Buffer[] = [];
   let dydis = 0;
-  for await (const d of req) {
-    dydis += (d as Buffer).length;
-    if (dydis > 17_000_000) throw new ApiKlaida(413, 'Per didelė užklausa.');
-    dalys.push(d as Buffer);
+  try {
+    for await (const d of req) {
+      const n = (d as Buffer).length;
+      dydis += n;
+      buferis.yra += n;
+      if (dydis > riba) throw perDidele();
+      if (buferis.yra > buferis.riba) throw new ApiKlaida(503, 'Serveris užimtas. Pabandykite po minutės.');
+      dalys.push(d as Buffer);
+    }
+  } finally {
+    buferis.yra -= dydis;
   }
   if (!dydis) return {};
   if (!req.headers['content-type']?.startsWith('application/json')) throw new ApiKlaida(415, 'Laukiama application/json.');
+  const visas = Buffer.concat(dalys);
+  peržiūrėtiElementus(visas);
   try {
-    return iv.objektas(JSON.parse(Buffer.concat(dalys).toString('utf8')));
+    return iv.objektas(JSON.parse(visas.toString('utf8')));
   } catch {
     throw new ApiKlaida(400, 'Netinkamas JSON.');
   }
@@ -412,15 +443,16 @@ export function sukurtiServeri(nust: Nustatymai): Server {
   const p = new Paslauga(s, laikrodis);
   const ribos = { ...RIBOS, ...nust.ribos };
   const skaitiklis = new Skaitiklis();
+  const buferis = { yra: 0, riba: nust.buferioRiba ?? 64_000_000 };
 
-  return createServer(async (req, res) => {
+  const serveris = createServer(async (req, res) => {
     const ip = req.socket.remoteAddress ?? '?';
     let suRaktu = false;
-    const tikrinti = (vardas: keyof Ribos, riba: Riba) => {
-      const sek = skaitiklis.lauktiSek(`${vardas} ${ip}`, riba, laikrodis().getTime());
+    const tikrinti = (vardas: keyof Ribos, riba: Riba, kas = ip) => {
+      const sek = skaitiklis.lauktiSek(`${vardas} ${kas}`, riba, laikrodis().getTime());
       if (sek) throw new ApiKlaida(429, `Per daug užklausų. Palaukite ${sek} s.`, sek);
     };
-    const skaiciuoti = (vardas: keyof Ribos) => skaitiklis.prideti(`${vardas} ${ip}`, ribos[vardas], laikrodis().getTime());
+    const skaiciuoti = (vardas: keyof Ribos, kas = ip) => skaitiklis.prideti(`${vardas} ${kas}`, ribos[vardas], laikrodis().getTime());
     try {
       tikrinti('visos', ribos.visos);
       skaiciuoti('visos');
@@ -447,7 +479,11 @@ export function sukurtiServeri(nust: Nustatymai): Server {
         }
       }
 
-      const kunas = req.method === 'GET' ? {} : await skaitytiKuna(req);
+      if (tiekejas && rasta.m.metodas === 'POST' && rasta.m.kelias === '/api/nuotraukos') {
+        tikrinti('foto', ribos.foto, tiekejas.id);
+        skaiciuoti('foto', tiekejas.id);
+      }
+      const kunas = req.method === 'GET' ? {} : await skaitytiKuna(req, rasta.m.kunas ?? MAZAS_KUNAS, buferis);
       // Kūnas gali būti siunčiamas ilgai – per tą laiką raktas galėjo būti atšauktas ar pasibaigti.
       if (prieiga !== 'viesas' && !s.kieno(raktas!, laikrodis())) throw new ApiKlaida(401, 'Raktas nebegalioja.');
       const atsakas = await rasta.m.daryti({
@@ -467,4 +503,9 @@ export function sukurtiServeri(nust: Nustatymai): Server {
       atsakyti(res, 500, { klaida: 'Serverio klaida.' });
     }
   });
+  // Lėtos ar nebaigiamos užklausos negali kauptis be galo.
+  serveris.headersTimeout = 20_000;
+  serveris.requestTimeout = 120_000;
+  serveris.maxConnections = 200;
+  return serveris;
 }

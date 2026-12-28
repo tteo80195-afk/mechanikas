@@ -6,7 +6,11 @@ info:
     Vietinis prototipo API (server/). Sumos – centais, kiekiai ir valandos – šimtosiomis (1,5 -> 150).
     Klaidos: {"klaida": "..."}; 400 blogas JSON, 401 nėra rakto, 403 kito tipo raktas, 404 nerasta,
     409 matomi duomenys paseno (byla pakeista, kita suma), 413 per didelė užklausa, 422 pažeista taisyklė,
-    429 per daug užklausų (antraštė Retry-After). Raktai turi galiojimo laiką ir gali būti atšaukti (401).
+    429 per daug užklausų (antraštė Retry-After), 503 per daug nebaigtų užklausų vienu metu.
+    Raktai turi galiojimo laiką ir gali būti atšaukti (401).
+    Kūnas – iki 256 KB; POST /api/bylos iki 17 MB, POST /api/nuotraukos iki 2,1 MB (ir 60 per valandą tiekėjui;
+    per parą niekur nepanaudota nuotrauka ištrinama). Vienoje byloje: iki 20 sąmatos versijų ir 10 dalių pasiūlymų
+    iš tiekėjo, iki 30 pakeitimų, iki 20 nuotraukų „prieš“ ir 20 „po“.
     Nuotraukoms serveris pašalina metaduomenis (vietą, laiką, įrenginį, komentarus).
 
     Webhook: POST su {"ivykis","bylaId","laikas"}. Antraštės X-Mechanikas-Timestamp ir

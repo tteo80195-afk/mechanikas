@@ -51,7 +51,7 @@ export class Paslauga {
 
   /** Vieši komentarai apie užbaigtus darbus – be kliento ir automobilio duomenų. */
   async komentarai(tiekejasId: string): Promise<Komentaras[]> {
-    return (await this.bylos())
+    return (await (this.s.komentuotosBylos?.(tiekejasId) ?? this.bylos()))
       .filter((b) => b.busena === 'uzbaigta' && b.patvirtinimas?.tiekejasId === tiekejasId && b.atsiliepimas)
       .map((b) => ({
         uzbaigta: b.uzbaigimas!.laikas, specializacija: b.specializacija, tekstas: b.atsiliepimas!.tekstas,

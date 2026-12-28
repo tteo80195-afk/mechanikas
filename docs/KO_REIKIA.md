@@ -35,6 +35,8 @@ Sąrašas – [PLANAS.md](../PLANAS.md#patikrinti-prieš-paleidžiant-teisiniai-
 ## Techniniai darbai prieš tikrus vartotojus (galiu padaryti, kai bus sprendimai)
 
 - Tikros paskyros. Serverio režimas sąsajoje veikia su raktais; raktai laikomi naršyklės `localStorage`.
+- Disko vieta: bylą be rakto gali sukurti bet kas (30 per val. vienam IP, iki 16 MB nuotraukų). Viešai reikia patvirtinimo (pvz., SMS) ir bendros kvotos.
+- Darbų lenta, CSV ir nuotraukų panaudojimo patikra skaito visas bylas – dideliam kiekiui reikės tikrų užklausų į bazę.
 - HTTPS per tarpinį serverį. Dažnio ribos atmintyje (vienas procesas); keliems serveriams reikės bendros saugyklos.
 - Webhook pakartojimai ir apsauga nuo DNS perrišimo (riboti serverio išeinantį tinklą).
 - Automatinės, šifruotos kopijos į kitą vietą (rankinė `kopija` komanda jau yra); perėjimas prie PostgreSQL, jei reikės.

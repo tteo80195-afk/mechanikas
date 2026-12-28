@@ -67,6 +67,12 @@ const MAX_KAINA_CT = 1_000_000_000;
 const MAX_SUMA_CT = 10_000_000_000;
 const MAX_RIDA = 10_000_000;
 const MAX_GARANTIJA_MEN = 120;
+/* Ribos nuo neriboto augimo: kiekvienas įrašymas perrašo visą bylą. */
+const MAX_SAMATOS_VERSIJU = 20;
+const MAX_PASIULYMU = 10;
+const MAX_PAKEITIMU = 30;
+const MAX_IRODYMO_NUOTRAUKU = 20;
+const MAX_METU_I_PRIEKI = 3;
 
 const arSuma = (x: number) => Number.isSafeInteger(x) && x >= 0 && x <= MAX_SUMA_CT;
 const arEilutesId = (id: string) => /^[\w-]{1,64}$/.test(id) && id !== '__proto__';
@@ -104,6 +110,11 @@ export interface NaujaSamata {
   pabaigosData: string;
 }
 
+function tikrintiDataNetoli(d: string, dabar: Date): void {
+  const [metai, ...like] = vietineData(dabar).split('-');
+  reikia(d <= [Number(metai) + MAX_METU_I_PRIEKI, ...like].join('-'), `Data per toli ateityje (daugiausia ${MAX_METU_I_PRIEKI} metai).`);
+}
+
 export function pateiktiSamata(byla: Byla, t: Tiekejas, s: NaujaSamata, dabar: Date): Byla {
   reikia(byla.busena === 'atvira', 'Ši byla sąmatų nebepriima.');
   reikia(galiTeiktiSamata(t.vaidmuo), 'Dalių tiekėjas sąmatų neteikia – jis siūlo dalis.');
@@ -114,6 +125,10 @@ export function pateiktiSamata(byla: Byla, t: Tiekejas, s: NaujaSamata, dabar: D
   const siandien = vietineData(dabar);
   reikia(arData(s.galiojaIki) && s.galiojaIki >= siandien, 'Sąmatos galiojimo data negali būti praeityje.');
   reikia(arData(s.pabaigosData) && s.pabaigosData >= siandien, 'Darbų pabaigos data negali būti praeityje.');
+  tikrintiDataNetoli(s.galiojaIki, dabar);
+  tikrintiDataNetoli(s.pabaigosData, dabar);
+  reikia(byla.samatos.filter((x) => x.tiekejasId === t.id).length < MAX_SAMATOS_VERSIJU,
+    `Daugiausia ${MAX_SAMATOS_VERSIJU} sąmatos versijų vienoje byloje.`);
   const b = kopija(byla);
   const buvo = b.samatos.filter((x) => x.tiekejasId === t.id && x.busena === 'aktyvi');
   buvo.forEach((x) => (x.busena = 'pakeista'));
@@ -233,6 +248,9 @@ export function siulytiPakeitima(byla: Byla, tiekejasId: string, n: NaujasPakeit
   reikia(!byla.pakeitimai.some((p) => p.busena === 'laukia'), 'Klientas dar neatsakė į ankstesnį pakeitimą.');
   tikrintiEilutes(n.eilutes);
   reikia(arData(n.pabaigosData), 'Neteisinga pabaigos data.');
+  tikrintiDataNetoli(n.pabaigosData, dabar);
+  reikia(byla.pakeitimai.length < MAX_PAKEITIMU, `Daugiausia ${MAX_PAKEITIMU} pakeitimų vienoje byloje.`);
+  reikia(n.nuotraukos.length <= 10, 'Daugiausia 10 nuotraukų prie vieno pakeitimo.');
   const dabartine = galiojanti(byla)!;
   const v = vertintiPakeitima(dabartine.eilutes, n.eilutes, dabartine.pabaigosData, n.pabaigosData);
   const naujaSumaCt = suma(n.eilutes);
@@ -311,6 +329,10 @@ export function irasytiIrodymus(byla: Byla, tiekejasId: string, n: NaujiIrodymai
   priskirtas(byla, tiekejasId);
   if (n.rida !== undefined) reikia(Number.isSafeInteger(n.rida) && n.rida >= 0 && n.rida <= MAX_RIDA, 'Neteisinga rida.');
   reikia(Object.keys(n.daliuNumeriai).every(arEilutesId), 'Netinkamas eilutės identifikatorius.');
+  reikia(byla.irodymai.pries.length + n.pries.length <= MAX_IRODYMO_NUOTRAUKU
+    && byla.irodymai.po.length + n.po.length <= MAX_IRODYMO_NUOTRAUKU,
+    `Daugiausia ${MAX_IRODYMO_NUOTRAUKU} nuotraukų „prieš“ ir ${MAX_IRODYMO_NUOTRAUKU} „po“.`);
+  const eilutes = new Set((galiojanti(byla)?.eilutes ?? []).map((e) => e.id));
   const b = kopija(byla);
   const i: Irodymai = b.irodymai;
   // Pakeistos reikšmės lieka žurnale – įrodymų negalima tyliai perrašyti.
@@ -326,7 +348,7 @@ export function irasytiIrodymus(byla: Byla, tiekejasId: string, n: NaujiIrodymai
     i.senosDalys = n.senosDalys;
   }
   for (const [id, nr] of Object.entries(n.daliuNumeriai)) {
-    if (!nr.trim()) continue;
+    if (!nr.trim() || !eilutes.has(id)) continue;
     const senas = Object.hasOwn(i.daliuNumeriai, id) ? i.daliuNumeriai[id] : undefined;
     if (senas && senas !== nr.trim()) pakeista.push(`Dalies numeris: ${senas} → ${nr.trim()}`);
     i.daliuNumeriai[id] = nr.trim();
@@ -444,6 +466,8 @@ export function pasiulytiDali(
   reikia(p.pavadinimas.trim(), 'Įrašykite dalies pavadinimą.');
   reikia(['originali', 'analogas', 'naudota'].includes(p.daliesTipas), 'Nurodykite dalies tipą.');
   reikia(Number.isSafeInteger(p.kainaCt) && p.kainaCt >= 0 && p.kainaCt <= MAX_KAINA_CT, 'Neteisinga kaina.');
+  reikia(byla.daliuPasiulymai.filter((x) => x.tiekejasId === t.id).length < MAX_PASIULYMU,
+    `Daugiausia ${MAX_PASIULYMU} pasiūlymų vienoje byloje.`);
   const b = kopija(byla);
   b.daliuPasiulymai.push({ ...p, id: naujasId(), tiekejasId: t.id, laikas: dabar.toISOString() });
   irasas(b, dabar, 'tiekejas', `${t.pavadinimas}: pasiūlyta dalis „${p.pavadinimas}“.`, t.id);

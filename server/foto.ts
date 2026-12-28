@@ -14,6 +14,12 @@ export function isvalytiNuotrauka(dataUrl: string): string {
   return `data:image/${m[1]};base64,${svaru.toString('base64')}`;
 }
 
+/** Kraštinės riba: mažas failas, pasiskelbęs milžinišku, užimtų visą žiūrinčiojo telefono atmintį. */
+const MAX_KRASTINE = 12_000;
+function tikrintiDydi(plotis: number, aukstis: number): void {
+  reikia(plotis <= MAX_KRASTINE && aukstis <= MAX_KRASTINE, `Nuotrauka per didelė: daugiausia ${MAX_KRASTINE} taškų kraštinė.`);
+}
+
 /** Ištrauka, kuri privalo tilpti faile. */
 function dalis(x: Buffer, nuo: number, ilgis: number): Buffer {
   if (ilgis < 0 || nuo + ilgis > x.length) throw blogas();
@@ -32,7 +38,9 @@ function pasukimas(app1: Buffer): number {
   const u16 = (p: number) => (p + 2 <= t.length ? (le ? t.readUInt16LE(p) : t.readUInt16BE(p)) : 0);
   const u32 = (p: number) => (p + 4 <= t.length ? (le ? t.readUInt32LE(p) : t.readUInt32BE(p)) : 0);
   const ifd = u32(4);
-  for (let n = 0; n < u16(ifd); n++) {
+  // Įrašų skaičius imamas iš failo, todėl ribojamas tuo, kiek jų iš tikrųjų telpa.
+  const irasu = Math.min(u16(ifd), Math.max(0, Math.floor((t.length - ifd - 2) / 12)));
+  for (let n = 0; n < irasu; n++) {
     const irasas = ifd + 2 + n * 12;
     if (u16(irasas) === 0x0112) {
       const v = u16(irasas + 8);
@@ -52,6 +60,7 @@ function jpeg(x: Buffer): Buffer {
   const dalys: Buffer[] = [x.subarray(0, 2)];
   let p = 2;
   let kryptis = 1;
+  let skaitytasExif = false;
   let turiVaizda = false;
   while (p < x.length) {
     if (x[p] !== 0xff) throw blogas();
@@ -69,12 +78,19 @@ function jpeg(x: Buffer): Buffer {
     const segmentas = dalis(x, p, ilgis + 2);
     const turinys = segmentas.subarray(4);
     p += ilgis + 2;
-    if (zyma === 0xe1) kryptis = prasideda(turinys, 'Exif\0\0') ? pasukimas(turinys) : kryptis;
+    if (zyma === 0xe1 && !skaitytasExif && prasideda(turinys, 'Exif\0\0')) {
+      skaitytasExif = true;
+      kryptis = pasukimas(turinys);
+    }
     const programos = zyma >= 0xe0 && zyma <= 0xef;
     const reikalingas = (zyma === 0xe0 && prasideda(turinys, 'JFIF\0'))
       || (zyma === 0xe2 && prasideda(turinys, 'ICC_PROFILE\0'))
       || (zyma === 0xee && prasideda(turinys, 'Adobe'));
-    if (zyma === 0xfe || (programos && !reikalingas)) continue;
+    // Paliekamos tik vaizdui reikalingos žymos: kadrai ir lentelės (C0–CF, DA–DF, be rezervuotos C8).
+    const vaizdo = (zyma >= 0xc0 && zyma <= 0xcf && zyma !== 0xc8) || (zyma >= 0xda && zyma <= 0xdf);
+    if (programos ? !reikalingas : !vaizdo) continue;
+    const kadras = vaizdo && zyma <= 0xcf && zyma !== 0xc4 && zyma !== 0xcc;
+    if (kadras && turinys.length >= 5) tikrintiDydi(turinys.readUInt16BE(3), turinys.readUInt16BE(1));
     dalys.push(segmentas);
     if (zyma === 0xda) {
       // Suspausti vaizdo duomenys iki kitos žymos (FF00 ir RSTn yra duomenų dalis).
@@ -104,7 +120,11 @@ function png(x: Buffer): Buffer {
     const ilgis = dalis(x, p, 4).readUInt32BE(0);
     const gabalas = dalis(x, p, ilgis + 12);
     const tipas = gabalas.subarray(4, 8).toString('latin1');
-    if (!rasta.size && tipas !== 'IHDR') throw blogas();
+    if (!rasta.size) {
+      if (tipas !== 'IHDR' || ilgis !== 13) throw blogas();
+      tikrintiDydi(gabalas.readUInt32BE(8), gabalas.readUInt32BE(12));
+    }
+    if (tipas === 'IEND' && ilgis !== 0) throw blogas();
     rasta.add(tipas);
     if (PNG_REIKALINGI.has(tipas)) dalys.push(gabalas);
     p += ilgis + 12;
@@ -114,6 +134,27 @@ function png(x: Buffer): Buffer {
 }
 
 /* ---------- WebP ---------- */
+
+/** RIFF gabalas: tipas, ilgis, turinys ir lygiavimo baitas. */
+function riff(tipas: string, turinys: Buffer): Buffer {
+  const antraste = Buffer.alloc(8);
+  antraste.write(tipas, 'latin1');
+  antraste.writeUInt32LE(turinys.length, 4);
+  return Buffer.concat([antraste, turinys, Buffer.alloc(turinys.length % 2)]);
+}
+
+/** Animacijos kadras turi savo gabalus – paliekami tik vaizdo. */
+function kadras(t: Buffer): Buffer {
+  const dalys = [dalis(t, 0, 16)];
+  for (let p = 16; p + 8 <= t.length;) {
+    const tipas = t.subarray(p, p + 4).toString('latin1');
+    const ilgis = t.readUInt32LE(p + 4);
+    const turinys = dalis(t, p + 8, ilgis);
+    p += 8 + ilgis + (ilgis % 2);
+    if (tipas === 'VP8 ' || tipas === 'VP8L' || tipas === 'ALPH') dalys.push(riff(tipas, turinys));
+  }
+  return Buffer.concat(dalys);
+}
 
 const WEBP_REIKALINGI = new Set(['VP8 ', 'VP8L', 'VP8X', 'ICCP', 'ANIM', 'ANMF', 'ALPH']);
 
@@ -126,17 +167,16 @@ function webp(x: Buffer): Buffer {
   for (let p = 12; p + 8 <= galas;) {
     const tipas = x.subarray(p, p + 4).toString('latin1');
     const ilgis = dalis(x, p + 4, 4).readUInt32LE(0);
-    const su = ilgis + (ilgis % 2);
     const turinys = dalis(x, p + 8, ilgis);
-    p += 8 + su;
+    p += 8 + ilgis + (ilgis % 2);
     if (!WEBP_REIKALINGI.has(tipas)) continue;
-    const antraste = Buffer.alloc(8);
-    antraste.write(tipas, 'latin1');
-    antraste.writeUInt32LE(ilgis, 4);
-    const kopija = Buffer.from(turinys);
-    if (tipas === 'VP8X' && kopija.length) kopija[0] = kopija[0]! & ~0x0c; // žymos „yra EXIF“ ir „yra XMP“
+    const kopija = tipas === 'ANMF' ? kadras(turinys) : Buffer.from(turinys);
+    if (tipas === 'VP8X' && kopija.length >= 10) {
+      kopija[0] = kopija[0]! & ~0x0c; // žymos „yra EXIF“ ir „yra XMP“
+      tikrintiDydi(kopija.readUIntLE(4, 3) + 1, kopija.readUIntLE(7, 3) + 1);
+    }
     if (tipas === 'VP8 ' || tipas === 'VP8L' || tipas === 'ANMF') turiVaizda = true;
-    dalys.push(antraste, kopija, Buffer.alloc(su - ilgis));
+    dalys.push(riff(tipas, kopija));
   }
   if (!turiVaizda) throw blogas();
   const kunas = Buffer.concat([Buffer.from('WEBP', 'latin1'), ...dalys]);
@@ -152,6 +192,7 @@ function gif(x: Buffer): Buffer {
   if (!prasideda(x, 'GIF87a') && !prasideda(x, 'GIF89a')) throw blogas();
   const spalvos = (vele: number) => (vele & 0x80 ? 3 * 2 ** ((vele & 7) + 1) : 0);
   const antraste = 13 + spalvos(dalis(x, 10, 1)[0]!);
+  tikrintiDydi(dalis(x, 6, 4).readUInt16LE(0), dalis(x, 6, 4).readUInt16LE(2));
   const dalys: Buffer[] = [dalis(x, 0, antraste)];
   let p = antraste;
   let turiVaizda = false;
@@ -172,7 +213,10 @@ function gif(x: Buffer): Buffer {
       const rusis = dalis(x, p + 1, 1)[0];
       g = poBloku(p + 2);
       const programa = x.subarray(p + 3, p + 14).toString('latin1');
-      palikti = rusis === 0xf9 || (rusis === 0xff && (programa === 'NETSCAPE2.0' || programa === 'ANIMEXTS1.0'));
+      // Tik tikslios formos blokai: papildomuose poblokiuose galima paslėpti bet ką.
+      const kartojimas = rusis === 0xff && (programa === 'NETSCAPE2.0' || programa === 'ANIMEXTS1.0')
+        && g - p === 19 && x[p + 2] === 11 && x[p + 14] === 3 && x[p + 15] === 1;
+      palikti = (rusis === 0xf9 && g - p === 8 && x[p + 2] === 4) || kartojimas;
     } else {
       throw blogas();
     }
