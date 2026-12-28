@@ -379,10 +379,16 @@ export function pasiulytiDali(
 
 export function palikti(byla: Byla, tekstas: string, dabar: Date): Byla {
   reikia(byla.busena === 'uzbaigta', 'Komentuoti galima tik užbaigtus darbus.');
-  reikia(!byla.atsiliepimas, 'Komentaras jau paliktas.');
+  // Tiekėjo paaiškinimas be komentaro neatima kliento teisės komentuoti.
+  reikia(!byla.atsiliepimas?.tekstas, 'Komentaras jau paliktas.');
   reikia(tekstas.trim(), 'Įrašykite komentarą.');
   patikrintiToną(tekstas);
   const b = kopija(byla);
+  const ankstesnis = b.atsiliepimas?.atsakymas;
+  if (ankstesnis) {
+    // Kad tiekėjas galėtų atsakyti į patį komentarą; ankstesnis tekstas išlieka žurnale.
+    irasas(b, dabar, 'sistema', `Tiekėjo paaiškinimas iki komentaro: ${ankstesnis.tekstas}`, b.patvirtinimas!.tiekejasId);
+  }
   b.atsiliepimas = { tekstas: tekstas.trim(), laikas: dabar.toISOString() };
   irasas(b, dabar, 'klientas', 'Paliktas komentaras.', b.patvirtinimas!.tiekejasId);
   return b;

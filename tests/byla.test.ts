@@ -87,6 +87,18 @@ describe('faktai, komentarai, antra nuomonė', () => {
     b = pateiktiSamata(b, tiekejas(), samata(), DABAR);
     expect(b.antraNuomone!.samataId).toBe(b.samatos[1]!.id);
   });
+  it('tiekėjas, parašęs pirmas, negali užtildyti kliento ir gali atsakyti į jo komentarą', () => {
+    const paaiskinta = atsakyti(baigti(), 't1', 'Išankstinis paaiškinimas.', DABAR);
+    const b = palikti(paaiskinta, 'Darbas užtruko.', DABAR);
+    expect(b.atsiliepimas!.tekstas).toBe('Darbas užtruko.');
+    // Ankstesnis tekstas nerodomas kaip atsakymas į komentarą, kurio tiekėjas dar nematė, bet lieka žurnale.
+    expect(b.atsiliepimas!.atsakymas).toBeUndefined();
+    expect(b.zurnalas.map((z) => z.tekstas).join(' ')).toContain('Išankstinis paaiškinimas.');
+    const c = atsakyti(b, 't1', 'Laukėme dalies.', DABAR);
+    expect(c.atsiliepimas!.atsakymas!.tekstas).toBe('Laukėme dalies.');
+    expect(() => palikti(c, 'Dar kartą', DABAR)).toThrow(/jau paliktas/);
+    expect(() => atsakyti(c, 't1', 'Dar kartą', DABAR)).toThrow(/Jau atsakyta/);
+  });
   it('antrą nuomonę teikia tik kitas tiekėjas', () => {
     const b = suSamata();
     const s = prasytiAntrosNuomones(b, b.samatos[0]!.id, false, DABAR);
