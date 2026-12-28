@@ -1,0 +1,386 @@
+import { galiTeiktiSamata, matoLentoje, MIESTAI } from './atranka';
+import { arData, naujasId, patikrintiToną, reikia, vietineData } from './pagalbines';
+import { eurai, skirtumoTekstas, suma } from './pinigai';
+import type {
+  Byla, DaliesPasiulymas, Eilute, Garantija, Irodymai, SenosDalys, Specializacija, Tiekejas, ZurnaloIrasas,
+} from './tipai';
+
+/*
+ * Visos funkcijos grynos: gauna bylą ir grąžina naują. Taisyklės gyvena čia, ne sąsajoje,
+ * kad vėliau jas būtų galima perkelti į serverį.
+ */
+
+function kopija(b: Byla): Byla {
+  return structuredClone(b);
+}
+
+function irasas(b: Byla, dabar: Date, kas: ZurnaloIrasas['kas'], tekstas: string): void {
+  b.zurnalas.push({ laikas: dabar.toISOString(), kas, tekstas });
+}
+
+export interface NaujaByla {
+  klientas: { vardas: string; telefonas: string };
+  automobilis: { valstybinisNr: string; marke: string; modelis: string; metai?: number };
+  miestas: string;
+  specializacija: Specializacija;
+  aprasymas: string;
+  nuotraukos: string[];
+}
+
+export function sukurtiByla(n: NaujaByla, dabar: Date, demo = false): Byla {
+  reikia(n.klientas.vardas.trim(), 'Įrašykite vardą.');
+  reikia(n.automobilis.valstybinisNr.trim(), 'Įrašykite valstybinį numerį.');
+  reikia(n.automobilis.marke.trim() && n.automobilis.modelis.trim(), 'Įrašykite automobilio markę ir modelį.');
+  reikia(MIESTAI[n.miestas], 'Pasirinkite miestą.');
+  reikia(n.aprasymas.trim(), 'Aprašykite gedimą.');
+  const b: Byla = {
+    ...n,
+    automobilis: { ...n.automobilis, valstybinisNr: normalizuotiNr(n.automobilis.valstybinisNr) },
+    id: naujasId(),
+    versija: 0,
+    sukurta: dabar.toISOString(),
+    demo,
+    busena: 'atvira',
+    samatos: [],
+    pakeitimai: [],
+    irodymai: { pries: [], po: [], daliuNumeriai: {} },
+    nuomones: [],
+    daliuPasiulymai: [],
+    zurnalas: [],
+  };
+  irasas(b, dabar, 'klientas', 'Sukurta remonto byla.');
+  return b;
+}
+
+export function normalizuotiNr(nr: string): string {
+  return nr.toUpperCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+function tikrintiEilutes(eilutes: Eilute[]): void {
+  reikia(eilutes.length > 0, 'Sąmatoje turi būti bent viena eilutė.');
+  const ids = new Set<string>();
+  for (const e of eilutes) {
+    reikia(e.pavadinimas.trim(), 'Kiekviena eilutė turi turėti pavadinimą.');
+    reikia(!ids.has(e.id), 'Pasikartojanti eilutė.');
+    ids.add(e.id);
+    const [kiekis, kaina] =
+      e.rusis === 'dalis' ? [e.kiekisX100, e.vienetoKainaCt] : [e.valandosX100, e.ikainisCt];
+    reikia(Number.isSafeInteger(kiekis) && kiekis > 0, `„${e.pavadinimas}“: kiekis ar valandos turi būti daugiau už 0.`);
+    reikia(Number.isSafeInteger(kaina) && kaina >= 0, `„${e.pavadinimas}“: neteisinga kaina.`);
+    if (e.rusis === 'dalis') {
+      reikia(['originali', 'analogas', 'naudota'].includes(e.daliesTipas), `„${e.pavadinimas}“: nurodykite dalies tipą.`);
+    }
+  }
+}
+
+export interface NaujaSamata {
+  diagnoze: string;
+  eilutes: Eilute[];
+  galiojaIki: string;
+  pabaigosData: string;
+}
+
+export function pateiktiSamata(byla: Byla, t: Tiekejas, s: NaujaSamata, dabar: Date): Byla {
+  reikia(byla.busena === 'atvira', 'Ši byla sąmatų nebepriima.');
+  reikia(galiTeiktiSamata(t.vaidmuo), 'Dalių tiekėjas sąmatų neteikia – jis siūlo dalis.');
+  reikia(matoLentoje(byla, t), 'Užklausa ne jūsų specializacijos arba per toli.');
+  reikia(s.diagnoze.trim(), 'Įrašykite diagnozę.');
+  tikrintiEilutes(s.eilutes);
+  const siandien = vietineData(dabar);
+  reikia(arData(s.galiojaIki) && s.galiojaIki >= siandien, 'Sąmatos galiojimo data negali būti praeityje.');
+  reikia(arData(s.pabaigosData) && s.pabaigosData >= siandien, 'Darbų pabaigos data negali būti praeityje.');
+  const b = kopija(byla);
+  const buvo = b.samatos.filter((x) => x.tiekejasId === t.id && x.busena === 'aktyvi');
+  buvo.forEach((x) => (x.busena = 'pakeista'));
+  const samata = { ...structuredClone(s), id: naujasId(), tiekejasId: t.id, sukurta: dabar.toISOString(), busena: 'aktyvi' as const };
+  b.samatos.push(samata);
+  irasas(b, dabar, 'tiekejas', `${t.pavadinimas}: ${buvo.length ? 'atnaujinta' : 'pateikta'} sąmata ${eurai(suma(s.eilutes))}.`);
+  return b;
+}
+
+/** matytaSumaCt – suma, kurią klientas matė ekrane spausdamas „Patvirtinu“. */
+export function patvirtintiSamata(byla: Byla, samataId: string, matytaSumaCt: number, dabar: Date): Byla {
+  reikia(byla.busena === 'atvira', 'Sąmata šioje byloje jau patvirtinta arba byla uždaryta.');
+  const b = kopija(byla);
+  const s = b.samatos.find((x) => x.id === samataId);
+  reikia(s, 'Sąmata nerasta.');
+  reikia(s.busena === 'aktyvi', 'Servisas šią sąmatą pakeitė. Peržiūrėkite naują.');
+  reikia(s.galiojaIki >= vietineData(dabar), 'Sąmatos galiojimas baigėsi. Paprašykite naujos.');
+  const sumaCt = suma(s.eilutes);
+  reikia(sumaCt === matytaSumaCt, 'Suma pasikeitė. Peržiūrėkite sąmatą iš naujo.');
+  s.busena = 'patvirtinta';
+  b.samatos.filter((x) => x.busena === 'aktyvi').forEach((x) => (x.busena = 'nepasirinkta'));
+  b.patvirtinimas = {
+    samataId,
+    tiekejasId: s.tiekejasId,
+    laikas: dabar.toISOString(),
+    sumaCt,
+    eilutes: structuredClone(s.eilutes),
+    pabaigosData: s.pabaigosData,
+  };
+  b.busena = 'vykdoma';
+  irasas(b, dabar, 'klientas', `Patvirtinta sąmata ${eurai(sumaCt)}, baigti iki ${s.pabaigosData}.`);
+  return b;
+}
+
+export interface Galiojanti {
+  eilutes: Eilute[];
+  sumaCt: number;
+  pabaigosData: string;
+}
+
+/** Tai, ką klientas šiuo metu yra patvirtinęs. */
+export function galiojanti(b: Byla): Galiojanti | undefined {
+  if (!b.patvirtinimas) return undefined;
+  const p = [...b.pakeitimai].reverse().find((x) => x.busena === 'patvirtinta' || x.busena === 'automatinis');
+  return p
+    ? { eilutes: p.eilutes, sumaCt: p.naujaSumaCt, pabaigosData: p.pabaigosData }
+    : { eilutes: b.patvirtinimas.eilutes, sumaCt: b.patvirtinimas.sumaCt, pabaigosData: b.patvirtinimas.pabaigosData };
+}
+
+export interface PakeitimoVertinimas {
+  /** Kodėl reikia kliento patvirtinimo (tuščia – nereikia). */
+  priezastys: string[];
+  reikiaNuotraukos: boolean;
+}
+
+/** Ar pakeitimas yra papildomas darbas / brangimas / vėlinimas. */
+export function vertintiPakeitima(
+  senos: Eilute[], naujos: Eilute[], senaData: string, naujaData: string,
+): PakeitimoVertinimas {
+  const priezastys: string[] = [];
+  const pagalId = new Map(senos.map((e) => [e.id, e]));
+  for (const n of naujos) {
+    const s = pagalId.get(n.id);
+    if (!s || s.rusis !== n.rusis) {
+      priezastys.push(`Nauja eilutė: ${n.pavadinimas}`);
+      continue;
+    }
+    if (s.pavadinimas !== n.pavadinimas) priezastys.push(`Kitas pavadinimas: ${s.pavadinimas} → ${n.pavadinimas}`);
+    if (s.rusis === 'dalis' && n.rusis === 'dalis') {
+      if (s.daliesTipas !== n.daliesTipas) priezastys.push(`Kitas dalies tipas: ${n.pavadinimas}`);
+      if (n.vienetoKainaCt > s.vienetoKainaCt) priezastys.push(`Brangsta dalis: ${n.pavadinimas}`);
+      if (n.kiekisX100 > s.kiekisX100) priezastys.push(`Didesnis kiekis: ${n.pavadinimas}`);
+    } else if (s.rusis === 'darbas' && n.rusis === 'darbas') {
+      if (n.ikainisCt > s.ikainisCt) priezastys.push(`Didesnis įkainis: ${n.pavadinimas}`);
+      if (n.valandosX100 > s.valandosX100) priezastys.push(`Daugiau valandų: ${n.pavadinimas}`);
+    }
+  }
+  // Apvalinimas negali padidinti sumos, jei nepadidėjo nei kiekis, nei kaina, todėl atskiro patikrinimo sumai nereikia.
+  const reikiaNuotraukos = priezastys.length > 0;
+  if (naujaData > senaData) priezastys.push(`Vėlesnė pabaigos data: ${naujaData}`);
+  return { priezastys, reikiaNuotraukos };
+}
+
+function priskirtas(b: Byla, tiekejasId: string): void {
+  reikia(b.busena === 'vykdoma' && b.patvirtinimas, 'Darbai šioje byloje nevykdomi.');
+  reikia(b.patvirtinimas.tiekejasId === tiekejasId, 'Šį darbą vykdo kitas tiekėjas.');
+}
+
+export interface NaujasPakeitimas {
+  priezastis: string;
+  eilutes: Eilute[];
+  pabaigosData: string;
+  nuotraukos: string[];
+}
+
+export function siulytiPakeitima(byla: Byla, tiekejasId: string, n: NaujasPakeitimas, dabar: Date): Byla {
+  priskirtas(byla, tiekejasId);
+  reikia(!byla.pakeitimai.some((p) => p.busena === 'laukia'), 'Klientas dar neatsakė į ankstesnį pakeitimą.');
+  tikrintiEilutes(n.eilutes);
+  reikia(arData(n.pabaigosData), 'Neteisinga pabaigos data.');
+  const dabartine = galiojanti(byla)!;
+  const v = vertintiPakeitima(dabartine.eilutes, n.eilutes, dabartine.pabaigosData, n.pabaigosData);
+  const naujaSumaCt = suma(n.eilutes);
+  reikia(
+    v.priezastys.length > 0 || naujaSumaCt !== dabartine.sumaCt
+      || n.eilutes.length !== dabartine.eilutes.length || n.pabaigosData !== dabartine.pabaigosData,
+    'Niekas nepasikeitė.',
+  );
+  const automatinis = v.priezastys.length === 0;
+  if (!automatinis) reikia(n.priezastis.trim(), 'Paaiškinkite, kodėl reikia pakeitimo.');
+  if (v.reikiaNuotraukos) reikia(n.nuotraukos.length > 0, 'Papildomam darbui ar brangimui būtina nuotrauka.');
+  const b = kopija(byla);
+  b.pakeitimai.push({
+    id: naujasId(),
+    sukurta: dabar.toISOString(),
+    priezastis: n.priezastis.trim(),
+    nuotraukos: [...n.nuotraukos],
+    ankstesnesEilutes: structuredClone(dabartine.eilutes),
+    eilutes: structuredClone(n.eilutes),
+    ankstesneSumaCt: dabartine.sumaCt,
+    naujaSumaCt,
+    ankstesnePabaigosData: dabartine.pabaigosData,
+    pabaigosData: n.pabaigosData,
+    busena: automatinis ? 'automatinis' : 'laukia',
+  });
+  const skirtumas = skirtumoTekstas(naujaSumaCt - dabartine.sumaCt);
+  irasas(b, dabar, 'tiekejas', automatinis
+    ? `Atpiginta (${skirtumas}), nauja suma ${eurai(naujaSumaCt)}.`
+    : `Prašoma patvirtinti pakeitimą (${skirtumas}), nauja suma ${eurai(naujaSumaCt)}.`);
+  return b;
+}
+
+export function atsakytiIPakeitima(
+  byla: Byla, pakeitimasId: string, patvirtinti: boolean, matytaSumaCt: number, dabar: Date,
+): Byla {
+  reikia(byla.busena === 'vykdoma', 'Darbai šioje byloje nevykdomi.');
+  const b = kopija(byla);
+  const p = b.pakeitimai.find((x) => x.id === pakeitimasId);
+  reikia(p && p.busena === 'laukia', 'Šis pakeitimas atsakymo nebelaukia.');
+  reikia(p.naujaSumaCt === matytaSumaCt, 'Suma pasikeitė. Peržiūrėkite iš naujo.');
+  p.busena = patvirtinti ? 'patvirtinta' : 'atmesta';
+  p.atsakyta = dabar.toISOString();
+  irasas(b, dabar, 'klientas', patvirtinti
+    ? `Pakeitimas patvirtintas: ${eurai(p.naujaSumaCt)}.`
+    : `Pakeitimas atmestas. Lieka patvirtinta ${eurai(p.ankstesneSumaCt)}.`);
+  return b;
+}
+
+export interface NaujiIrodymai {
+  pries: string[];
+  po: string[];
+  rida?: number;
+  senosDalys?: SenosDalys;
+  daliuNumeriai: Record<string, string>;
+}
+
+/** Nuotraukos tik pridedamos – įkeltų pašalinti negalima. */
+export function irasytiIrodymus(byla: Byla, tiekejasId: string, n: NaujiIrodymai, dabar: Date): Byla {
+  priskirtas(byla, tiekejasId);
+  if (n.rida !== undefined) reikia(Number.isSafeInteger(n.rida) && n.rida >= 0, 'Neteisinga rida.');
+  const b = kopija(byla);
+  const i: Irodymai = b.irodymai;
+  i.pries.push(...n.pries);
+  i.po.push(...n.po);
+  if (n.rida !== undefined) i.rida = n.rida;
+  if (n.senosDalys) i.senosDalys = n.senosDalys;
+  for (const [id, nr] of Object.entries(n.daliuNumeriai)) {
+    if (nr.trim()) i.daliuNumeriai[id] = nr.trim();
+  }
+  irasas(b, dabar, 'tiekejas', 'Atnaujinti įrodymai.');
+  return b;
+}
+
+export function trukstaIrodymu(b: Byla): string[] {
+  const t: string[] = [];
+  const i = b.irodymai;
+  if (!i.pries.length) t.push('nuotraukos „prieš“');
+  if (!i.po.length) t.push('nuotraukos „po“');
+  if (i.rida === undefined) t.push('ridos');
+  if (!i.senosDalys) t.push('žymos apie senas dalis');
+  for (const e of galiojanti(b)?.eilutes ?? []) {
+    if (e.rusis === 'dalis' && !i.daliuNumeriai[e.id]) t.push(`dalies numerio: ${e.pavadinimas}`);
+  }
+  return t;
+}
+
+export function uzbaigti(
+  byla: Byla, tiekejasId: string, u: { galutineSumaCt: number; garantija: Garantija }, dabar: Date,
+): Byla {
+  priskirtas(byla, tiekejasId);
+  reikia(!byla.pakeitimai.some((p) => p.busena === 'laukia'), 'Yra kliento neatsakytas pakeitimas.');
+  const truksta = trukstaIrodymu(byla);
+  reikia(truksta.length === 0, `Trūksta: ${truksta.join(', ')}.`);
+  reikia(Number.isSafeInteger(u.galutineSumaCt) && u.galutineSumaCt >= 0, 'Neteisinga galutinė suma.');
+  const g = u.garantija;
+  reikia(
+    [g.dalimsMen, g.darbuiMen].every((x) => Number.isSafeInteger(x) && x >= 0),
+    'Garantijos mėnesiai turi būti sveikas skaičius (0 – garantija nesuteikiama).',
+  );
+  const b = kopija(byla);
+  const dabartine = galiojanti(b)!;
+  const skirtumasCt = u.galutineSumaCt - dabartine.sumaCt;
+  b.uzbaigimas = {
+    laikas: dabar.toISOString(),
+    galutineSumaCt: u.galutineSumaCt,
+    patvirtintaSumaCt: dabartine.sumaCt,
+    skirtumasCt,
+    laiku: vietineData(dabar) <= dabartine.pabaigosData,
+    garantija: structuredClone(g),
+  };
+  b.busena = 'uzbaigta';
+  irasas(b, dabar, 'tiekejas', `Darbai užbaigti. Galutinė suma ${eurai(u.galutineSumaCt)}.`);
+  irasas(b, dabar, 'sistema', skirtumasCt > 0
+    ? `Galutinė suma viršija patvirtintą ${eurai(skirtumasCt)}. Šio skirtumo klientas nepatvirtino.`
+    : 'Galutinė suma neviršija patvirtintos.');
+  return b;
+}
+
+export function nurodytiSumoketaSuma(byla: Byla, sumaCt: number, dabar: Date): Byla {
+  reikia(byla.busena === 'uzbaigta' && byla.uzbaigimas, 'Darbai dar neužbaigti.');
+  reikia(Number.isSafeInteger(sumaCt) && sumaCt >= 0, 'Neteisinga suma.');
+  const b = kopija(byla);
+  b.uzbaigimas!.klientoNurodytaSumaCt = sumaCt;
+  irasas(b, dabar, 'klientas', `Kliento nurodyta paprašyta sumokėti suma: ${eurai(sumaCt)}.`);
+  return b;
+}
+
+export function atsaukti(byla: Byla, dabar: Date): Byla {
+  reikia(byla.busena === 'atvira', 'Atšaukti galima tik iki sąmatos patvirtinimo.');
+  const b = kopija(byla);
+  b.busena = 'atsaukta';
+  irasas(b, dabar, 'klientas', 'Užklausa atšaukta.');
+  return b;
+}
+
+export function prasytiAntrosNuomones(byla: Byla, samataId: string, rodytiSamata: boolean, dabar: Date): Byla {
+  reikia(byla.busena === 'atvira', 'Antros nuomonės prašoma iki sąmatos patvirtinimo.');
+  reikia(byla.samatos.some((s) => s.id === samataId && s.busena === 'aktyvi'), 'Sąmata nerasta.');
+  const b = kopija(byla);
+  b.antraNuomone = { samataId, laikas: dabar.toISOString(), rodytiSamata };
+  irasas(b, dabar, 'klientas', 'Paprašyta antros nuomonės dėl sąmatos.');
+  return b;
+}
+
+export function pateiktiNuomone(byla: Byla, t: Tiekejas, tekstas: string, dabar: Date): Byla {
+  reikia(byla.antraNuomone, 'Antros nuomonės neprašoma.');
+  reikia(galiTeiktiSamata(t.vaidmuo), 'Dalių tiekėjas antros nuomonės neteikia.');
+  reikia(matoLentoje(byla, t), 'Užklausa ne jūsų specializacijos, per toli arba jau uždaryta.');
+  const pirma = byla.samatos.find((s) => s.id === byla.antraNuomone!.samataId);
+  reikia(pirma?.tiekejasId !== t.id, 'Antrą nuomonę turi pateikti kitas tiekėjas.');
+  reikia(tekstas.trim(), 'Įrašykite nuomonę.');
+  patikrintiToną(tekstas);
+  const b = kopija(byla);
+  b.nuomones.push({ id: naujasId(), tiekejasId: t.id, laikas: dabar.toISOString(), tekstas: tekstas.trim() });
+  irasas(b, dabar, 'tiekejas', `${t.pavadinimas}: pateikta antra nuomonė.`);
+  return b;
+}
+
+export function pasiulytiDali(
+  byla: Byla, t: Tiekejas, p: Omit<DaliesPasiulymas, 'id' | 'tiekejasId' | 'laikas'>, dabar: Date,
+): Byla {
+  reikia(t.vaidmuo === 'dalys', 'Dalis siūlo dalių tiekėjai.');
+  reikia(matoLentoje(byla, t), 'Užklausa ne jūsų specializacijos, per toli arba jau uždaryta.');
+  reikia(p.pavadinimas.trim(), 'Įrašykite dalies pavadinimą.');
+  reikia(Number.isSafeInteger(p.kainaCt) && p.kainaCt >= 0, 'Neteisinga kaina.');
+  const b = kopija(byla);
+  b.daliuPasiulymai.push({ ...p, id: naujasId(), tiekejasId: t.id, laikas: dabar.toISOString() });
+  irasas(b, dabar, 'tiekejas', `${t.pavadinimas}: pasiūlyta dalis „${p.pavadinimas}“.`);
+  return b;
+}
+
+export function palikti(byla: Byla, tekstas: string, dabar: Date): Byla {
+  reikia(byla.busena === 'uzbaigta', 'Komentuoti galima tik užbaigtus darbus.');
+  reikia(!byla.atsiliepimas, 'Komentaras jau paliktas.');
+  reikia(tekstas.trim(), 'Įrašykite komentarą.');
+  patikrintiToną(tekstas);
+  const b = kopija(byla);
+  b.atsiliepimas = { tekstas: tekstas.trim(), laikas: dabar.toISOString() };
+  irasas(b, dabar, 'klientas', 'Paliktas komentaras.');
+  return b;
+}
+
+export function atsakyti(byla: Byla, tiekejasId: string, tekstas: string, dabar: Date): Byla {
+  reikia(byla.busena === 'uzbaigta' && byla.patvirtinimas?.tiekejasId === tiekejasId, 'Atsakyti gali tik darbą atlikęs tiekėjas.');
+  reikia(tekstas.trim(), 'Įrašykite atsakymą.');
+  patikrintiToną(tekstas);
+  const b = kopija(byla);
+  const laikas = dabar.toISOString();
+  // Atsakyti galima ir be kliento komentaro – pvz., paaiškinti sumų skirtumą.
+  b.atsiliepimas ??= { tekstas: '', laikas };
+  reikia(!b.atsiliepimas.atsakymas, 'Jau atsakyta.');
+  b.atsiliepimas.atsakymas = { tekstas: tekstas.trim(), laikas };
+  irasas(b, dabar, 'tiekejas', 'Pateiktas atsakymas.');
+  return b;
+}

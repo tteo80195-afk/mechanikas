@@ -1,0 +1,32 @@
+export class DalykineKlaida extends Error {}
+
+export function reikia(salyga: unknown, pranesimas: string): asserts salyga {
+  if (!salyga) throw new DalykineKlaida(pranesimas);
+}
+
+/** getRandomValues (o ne randomUUID) veikia ir atidarius telefone per http. */
+export function naujasId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function vietineData(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+export function arData(t: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) return false;
+  const d = new Date(t + 'T00:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === t;
+}
+
+/**
+ * Paprastas filtras: platforma neleidžia tekstuose vadinti kito sukčiumi.
+ * Tai nėra patikimas moderavimas – tik pirmas barjeras.
+ */
+export function patikrintiToną(tekstas: string): void {
+  reikia(
+    !/suk[čc]|apga[uv]|vagys|vagis|vagi[šs]|afer[ai]st/i.test(tekstas),
+    'Aprašykite faktus (kas sutarta, kas padaryta, kokia suma) be kaltinančių žodžių.',
+  );
+}
