@@ -122,6 +122,27 @@ export interface Atsiliepimas {
   atsakymas?: { tekstas: string; laikas: string };
 }
 
+export type GarantinisSprendimas = 'priimta' | 'apziura' | 'atmesta';
+
+export interface GarantineZinute {
+  laikas: string;
+  kas: 'klientas' | 'tiekejas';
+  tekstas: string;
+  /** Tik tiekėjo žinutėse. */
+  sprendimas?: GarantinisSprendimas;
+}
+
+/** Kliento pranešimas apie gedimą po užbaigto darbo ir susirašinėjimas dėl jo. */
+export interface GarantinisKreipinys {
+  id: string;
+  sukurta: string;
+  aprasymas: string;
+  rida?: number;
+  nuotraukos: string[];
+  zinutes: GarantineZinute[];
+  uzdarytas?: string;
+}
+
 export interface ZurnaloIrasas {
   laikas: string;
   kas: 'klientas' | 'tiekejas' | 'sistema';
@@ -162,6 +183,7 @@ export interface Byla {
   nuomones: Nuomone[];
   daliuPasiulymai: DaliesPasiulymas[];
   atsiliepimas?: Atsiliepimas;
+  garantiniai?: GarantinisKreipinys[];
   zurnalas: ZurnaloIrasas[];
 }
 

@@ -154,6 +154,20 @@ export class Paslauga {
     return this.keisti(bylaId, (b, d) => byla.atsakyti(b, tiekejasId, tekstas, d));
   }
 
+  async pranestiGarantini(bylaId: string, n: byla.NaujasKreipinys) {
+    await this.naujosNuotraukos(n.nuotraukos);
+    return this.keisti(bylaId, (b, d) => byla.pranestiGarantini(b, n, d));
+  }
+  atsakytiGarantini(bylaId: string, tiekejasId: string, id: string, a: Parameters<typeof byla.atsakytiGarantini>[3]) {
+    return this.keisti(bylaId, (b, d) => byla.atsakytiGarantini(b, tiekejasId, id, a, d));
+  }
+  papildytiGarantini(bylaId: string, id: string, tekstas: string) {
+    return this.keisti(bylaId, (b, d) => byla.papildytiGarantini(b, id, tekstas, d));
+  }
+  uzdarytiGarantini(bylaId: string, id: string) {
+    return this.keisti(bylaId, (b, d) => byla.uzdarytiGarantini(b, id, d));
+  }
+
   async registruotiTiekeja(t: Omit<Tiekejas, 'id' | 'demo' | 'patikrinimas'>): Promise<Tiekejas> {
     reikia(t.pavadinimas.trim(), 'Įrašykite pavadinimą.');
     reikia(MIESTAI[t.miestas], 'Pasirinkite miestą.');

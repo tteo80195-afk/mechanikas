@@ -5,7 +5,7 @@ import type { SqliteSaugykla } from './sqlite';
 
 export const IVYKIAI = [
   'byla.sukurta', 'byla.atsaukta', 'samata.patvirtinta', 'samata.nepasirinkta', 'pakeitimas.atsakytas',
-  'antra_nuomone.prasoma', 'sumoketa.nurodyta', 'komentaras.paliktas',
+  'antra_nuomone.prasoma', 'sumoketa.nurodyta', 'komentaras.paliktas', 'garantinis.pranesta',
 ] as const;
 export type Ivykis = (typeof IVYKIAI)[number];
 

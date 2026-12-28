@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { Paslauga } from '../src/app/paslauga';
 import { arPatikrinta, galiTeiktiSamata, matoLentoje } from '../src/domain/atranka';
-import { bylosNuotraukos, sukurtiByla, type NaujaByla } from '../src/domain/byla';
+import { bylosNuotraukos, pranestiGarantini, sukurtiByla, type NaujaByla } from '../src/domain/byla';
 import { DalykineKlaida, PasenesVaizdas } from '../src/domain/pagalbines';
 import { SPECIALIZACIJOS, type Byla, type Tiekejas } from '../src/domain/tipai';
 import { saskaituCsv } from '../src/integrations/csv';
@@ -92,7 +92,7 @@ function vykdytojoVaizdas(b: Byla, t: Tiekejas): Omit<Byla, 'antraNuomone'> {
     klientas: b.klientas, automobilis: b.automobilis, miestas: b.miestas, specializacija: b.specializacija,
     aprasymas: b.aprasymas, nuotraukos: b.nuotraukos,
     patvirtinimas: b.patvirtinimas, pakeitimai: b.pakeitimai, irodymai: b.irodymai, uzbaigimas: b.uzbaigimas,
-    atsiliepimas: b.atsiliepimas,
+    atsiliepimas: b.atsiliepimas, garantiniai: b.garantiniai,
     samatos: savo(b.samatos), nuomones: savo(b.nuomones), daliuPasiulymai: savo(b.daliuPasiulymai),
     zurnalas: b.zurnalas.filter((z) => z.matoTiekejas === t.id),
   };
@@ -120,7 +120,7 @@ function nuotraukuIds(v: object): Set<string> {
   const b = v as Partial<Byla>;
   return new Set(bylosNuotraukos({
     nuotraukos: b.nuotraukos ?? [], irodymai: b.irodymai ?? { pries: [], po: [], daliuNumeriai: {} },
-    pakeitimai: b.pakeitimai ?? [],
+    pakeitimai: b.pakeitimai ?? [], garantiniai: b.garantiniai,
   } as unknown as Byla));
 }
 
@@ -209,6 +209,43 @@ export const MARSRUTAI: Marsrutas[] = [
     async daryti(u) {
       return { budas: await u.p.istrintiDuomenis(klientui(u)) };
     },
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/garantinis', prieiga: 'klientas', kunas: 9_000_000,
+    async daryti(u) {
+      const id = klientui(u);
+      const k = u.kunas;
+      const n = { aprasymas: iv.tekstas(k, 'aprasymas', 2000), rida: iv.neprivalomas(k, 'rida'), nuotraukos: [] as string[] };
+      pranestiGarantini(await u.p.byla(id), n, u.dabar); // taisyklės patikrinamos prieš įrašant nuotraukas
+      const foto = iv.tekstai(k, 'nuotraukos', 4, 2_000_000).map(isvalytiNuotrauka);
+      for (const dataUrl of foto) n.nuotraukos.push(await u.p.nuotrauka(dataUrl));
+      const b = await u.p.pranestiGarantini(id, n);
+      pranesti(u, [b.patvirtinimas!.tiekejasId], 'garantinis.pranesta', id);
+      return b;
+    },
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/garantinis/{kreipinys}/atsakymas', prieiga: 'tiekejas',
+    async daryti(u) {
+      const [id, kid] = u.params as [string, string];
+      const b = await u.p.atsakytiGarantini(id, u.tiekejas!.id, kid, {
+        sprendimas: iv.viena(u.kunas, 'sprendimas', ['priimta', 'apziura', 'atmesta']), tekstas: iv.tekstas(u.kunas, 'tekstas', 2000),
+      });
+      zinuteKlientui(u, b, 'atsakyta į garantinį kreipinį');
+      return atsakymas(u, b);
+    },
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/garantinis/{kreipinys}/zinute', prieiga: 'klientas',
+    async daryti(u) {
+      const b = await u.p.papildytiGarantini(klientui(u), u.params[1]!, iv.tekstas(u.kunas, 'tekstas', 2000));
+      pranesti(u, [b.patvirtinimas!.tiekejasId], 'garantinis.pranesta', b.id);
+      return b;
+    },
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/garantinis/{kreipinys}/uzdarymas', prieiga: 'klientas',
+    daryti: (u) => u.p.uzdarytiGarantini(klientui(u), u.params[1]!),
   },
   {
     metodas: 'GET', kelias: '/api/lenta', prieiga: 'tiekejas',

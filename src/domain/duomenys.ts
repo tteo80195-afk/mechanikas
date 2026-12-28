@@ -39,6 +39,7 @@ export function nuasmeninti(byla: Byla, dabar: Date): Byla {
   }
   b.nuomones = [];
   delete b.atsiliepimas;
+  delete b.garantiniai;
   b.zurnalas = [{
     laikas: b.nuasmeninta, kas: 'sistema', tekstas: 'Kliento asmens duomenys ištrinti kliento prašymu.',
     matoTiekejas: b.patvirtinimas!.tiekejasId,

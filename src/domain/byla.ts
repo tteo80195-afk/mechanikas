@@ -3,7 +3,7 @@ import { arData, naujasId, patikrintiToną, reikia, reikiaSviezio, vietineData }
 import { eurai, skirtumoTekstas, suma } from './pinigai';
 import { SPECIALIZACIJOS } from './tipai';
 import type {
-  Automobilis, Byla, DaliesPasiulymas, Eilute, Garantija, Irodymai, SenosDalys, Specializacija, Tiekejas, ZurnaloIrasas,
+  Automobilis, Byla, DaliesPasiulymas, Eilute, Garantija, GarantinisKreipinys, GarantinisSprendimas, Irodymai, SenosDalys, Specializacija, Tiekejas, ZurnaloIrasas,
 } from './tipai';
 
 /*
@@ -79,7 +79,10 @@ const arEilutesId = (id: string) => /^[\w-]{1,64}$/.test(id) && id !== '__proto_
 
 /** Visos bylos nuotraukų ID. */
 export function bylosNuotraukos(b: Byla): string[] {
-  return [...b.nuotraukos, ...b.irodymai.pries, ...b.irodymai.po, ...b.pakeitimai.flatMap((p) => p.nuotraukos)];
+  return [
+    ...b.nuotraukos, ...b.irodymai.pries, ...b.irodymai.po, ...b.pakeitimai.flatMap((p) => p.nuotraukos),
+    ...(b.garantiniai ?? []).flatMap((g) => g.nuotraukos),
+  ];
 }
 
 function tikrintiEilutes(eilutes: Eilute[]): void {
@@ -522,3 +525,98 @@ export function atsakyti(byla: Byla, tiekejasId: string, tekstas: string, dabar:
   irasas(b, dabar, 'tiekejas', 'Pateiktas atsakymas.', tiekejasId);
   return b;
 }
+
+/* ---------- Garantiniai kreipiniai ---------- */
+
+const MAX_KREIPINIU = 10;
+const MAX_ZINUCIU = 30;
+
+export const atviraGarantija = (b: Byla): GarantinisKreipinys | undefined => b.garantiniai?.find((g) => !g.uzdarytas);
+
+/** Iki kada galioja tiekėjo nurodyta garantija. Įstatyminės teisės gali būti platesnės (patikrinti). */
+export function garantijosTerminai(b: Byla): { dalimsIki?: string; darbuiIki?: string; kmIki?: number } {
+  const u = b.uzbaigimas;
+  if (!u) return {};
+  const po = (men: number) => {
+    const d = new Date(vietineData(new Date(u.laikas)) + 'T00:00:00Z');
+    d.setUTCMonth(d.getUTCMonth() + men);
+    return d.toISOString().slice(0, 10);
+  };
+  const { dalimsMen, darbuiMen, kmRiba } = u.garantija;
+  return {
+    ...(dalimsMen && { dalimsIki: po(dalimsMen) }),
+    ...(darbuiMen && { darbuiIki: po(darbuiMen) }),
+    ...(kmRiba !== undefined && b.irodymai.rida !== undefined && { kmIki: b.irodymai.rida + kmRiba }),
+  };
+}
+
+export interface NaujasKreipinys {
+  aprasymas: string;
+  rida?: number;
+  nuotraukos: string[];
+}
+
+function tikrintiZinute(tekstas: string, truksta: string): string {
+  reikia(tekstas.trim(), truksta);
+  reikia(tekstas.length <= 2000, 'Tekstas per ilgas (iki 2000 ženklų).');
+  patikrintiToną(tekstas);
+  return tekstas.trim();
+}
+
+/** Pranešti galima ir pasibaigus garantijai: ar ji dar taikoma, sprendžia ne programa. */
+export function pranestiGarantini(byla: Byla, n: NaujasKreipinys, dabar: Date): Byla {
+  reikia(byla.busena === 'uzbaigta' && !byla.nuasmeninta, 'Garantinį kreipinį galima pateikti tik dėl užbaigto darbo.');
+  reikiaSviezio(!atviraGarantija(byla), 'Atviras kreipinys jau yra – papildykite jį.');
+  reikia((byla.garantiniai?.length ?? 0) < MAX_KREIPINIU, `Daugiausia ${MAX_KREIPINIU} kreipinių vienoje byloje.`);
+  const aprasymas = tikrintiZinute(n.aprasymas, 'Aprašykite, kas negerai.');
+  if (n.rida !== undefined) reikia(Number.isSafeInteger(n.rida) && n.rida >= 0 && n.rida <= MAX_RIDA, 'Neteisinga rida.');
+  reikia(n.nuotraukos.length <= 4, 'Daugiausia 4 nuotraukos.');
+  const b = kopija(byla);
+  (b.garantiniai ??= []).push({
+    id: naujasId(), sukurta: dabar.toISOString(), aprasymas, nuotraukos: [...n.nuotraukos], zinutes: [],
+    ...(n.rida !== undefined && { rida: n.rida }),
+  });
+  irasas(b, dabar, 'klientas', 'Pateiktas garantinis kreipinys.', b.patvirtinimas!.tiekejasId);
+  return b;
+}
+
+function keistiKreipini(byla: Byla, id: string, f: (g: GarantinisKreipinys, b: Byla) => void): Byla {
+  const b = kopija(byla);
+  const g = b.garantiniai?.find((x) => x.id === id);
+  reikia(g, 'Kreipinys nerastas.');
+  reikiaSviezio(!g.uzdarytas, 'Šis kreipinys jau uždarytas.');
+  f(g, b);
+  reikia(g.zinutes.length <= MAX_ZINUCIU, `Daugiausia ${MAX_ZINUCIU} žinučių viename kreipinyje.`);
+  return b;
+}
+
+const SPRENDIMAI = { priimta: 'priima', apziura: 'kviečia apžiūrai', atmesta: 'nepriima' } as const;
+
+export function atsakytiGarantini(
+  byla: Byla, tiekejasId: string, id: string, a: { sprendimas: GarantinisSprendimas; tekstas: string }, dabar: Date,
+): Byla {
+  reikia(byla.patvirtinimas?.tiekejasId === tiekejasId, 'Atsakyti gali tik darbą atlikęs tiekėjas.');
+  reikia(Object.hasOwn(SPRENDIMAI, a.sprendimas), 'Pasirinkite sprendimą.');
+  const tekstas = tikrintiZinute(a.tekstas, 'Paaiškinkite sprendimą.');
+  return keistiKreipini(byla, id, (g, b) => {
+    g.zinutes.push({ laikas: dabar.toISOString(), kas: 'tiekejas', tekstas, sprendimas: a.sprendimas });
+    irasas(b, dabar, 'tiekejas', `Atsakyta į garantinį kreipinį: servisas ${SPRENDIMAI[a.sprendimas]}.`, tiekejasId);
+  });
+}
+
+export function papildytiGarantini(byla: Byla, id: string, tekstas: string, dabar: Date): Byla {
+  const t = tikrintiZinute(tekstas, 'Įrašykite žinutę.');
+  return keistiKreipini(byla, id, (g, b) => {
+    g.zinutes.push({ laikas: dabar.toISOString(), kas: 'klientas', tekstas: t });
+    irasas(b, dabar, 'klientas', 'Papildytas garantinis kreipinys.', b.patvirtinimas!.tiekejasId);
+  });
+}
+
+/** Uždaro tik klientas – tiekėjas negali „išspręsti“ kliento skundo už jį. */
+export function uzdarytiGarantini(byla: Byla, id: string, dabar: Date): Byla {
+  return keistiKreipini(byla, id, (g, b) => {
+    g.uzdarytas = dabar.toISOString();
+    irasas(b, dabar, 'klientas', 'Garantinis kreipinys uždarytas.', b.patvirtinimas!.tiekejasId);
+  });
+}
+

@@ -1,12 +1,14 @@
 import { MIESTAI } from '../domain/atranka';
 import { iKopija, skaitytiKopija } from '../data/atsargine';
-import { bylosNuotraukos, galiojanti, normalizuotiNr, sukurtiByla, vertintiPakeitima } from '../domain/byla';
+import {
+  atviraGarantija, bylosNuotraukos, galiojanti, garantijosTerminai, normalizuotiNr, pranestiGarantini, sukurtiByla, vertintiPakeitima,
+} from '../domain/byla';
 import { DalykineKlaida, vietineData } from '../domain/pagalbines';
 import { eurai, skaitytiX100, skirtumoTekstas, suma } from '../domain/pinigai';
 import type { Byla, Pakeitimas, Samata, Specializacija, Tiekejas } from '../domain/tipai';
 import { bylosIvykiai, ics } from '../integrations/ics';
 import {
-  atsisiusti, busena, data, eiluciuSarasas, faktaiTrumpai, forma, laikas, nuotraukos, SENOS_DALYS, SPEC,
+  atsisiusti, busena, data, eiluciuSarasas, faktaiTrumpai, forma, kreipinioEiga, laikas, nuotraukos, SENOS_DALYS, SPEC,
   sumuJuosta, tekstas, tiekejoVardas, zurnalas, type Ctx, type Vaizdas,
 } from './bendri';
 import { fotoLaukas, fotoVietos, irasytiNuotraukas } from './formos';
@@ -152,6 +154,33 @@ async function samatosKorta(ctx: Ctx, b: Byla, s: Samata, t: Tiekejas): Promise<
   </section>`;
 }
 
+function garantinisSkyrius(b: Byla): Html {
+  const atviras = atviraGarantija(b);
+  const t = garantijosTerminai(b);
+  const siandien = vietineData(new Date());
+  const terminas = (kam: string, iki: string | undefined) =>
+    iki && html`<li>${kam}: iki ${iki}${iki < siandien ? ' (pasibaigė)' : ''}</li>`;
+  return html`<section class="korta${atviras ? ' svarbu' : ''}"><h2>Gedimas po remonto</h2>
+    ${(b.garantiniai ?? []).map(kreipinioEiga)}
+    ${atviras ? html`<form id="kreipinio-zinute" data-kreipinys="${atviras.id}">
+        <label>Papildyti<textarea name="tekstas" rows="2"></textarea></label>
+        <button class="mygtukas pilnas antrinis">Siųsti servisui</button></form>
+      <form id="kreipinio-uzdarymas" data-kreipinys="${atviras.id}">
+        <button class="mygtukas pilnas antrinis">Problema išspręsta – uždaryti</button></form>`
+    : html`<details><summary>Pranešti servisui apie gedimą</summary>
+      ${(t.dalimsIki || t.darbuiIki) ? html`<p class="pastaba">Serviso nurodyta garantija:</p>
+        <ul class="pastaba">${terminas('dalims', t.dalimsIki)}${terminas('darbui', t.darbuiIki)}${t.kmIki !== undefined && html`<li>rida iki ${t.kmIki} km</li>`}</ul>`
+        : html`<p class="pastaba">Servisas garantijos nenurodė.</p>`}
+      <p class="pastaba">Pranešti galite ir pasibaigus šiam terminui: įstatyminės teisės gali būti platesnės (patikrinti).</p>
+      <form id="garantinis" novalidate>
+        <label>Kas negerai?<textarea name="aprasymas" rows="3"></textarea></label>
+        <label>Rida dabar, km (nebūtina)<input name="rida" inputmode="numeric"></label>
+        ${fotoLaukas('foto', 'Nuotraukos (nebūtina, iki 4)')}
+        <button class="mygtukas pilnas">Pranešti servisui</button>
+      </form></details>`}
+  </section>`;
+}
+
 export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
   const b = await ctx.p.byla(id, 'klientas');
   if (b.nuasmeninta) {
@@ -222,6 +251,8 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
         <p class="pastaba">Tai tiekėjo nurodytos sąlygos. Įstatyminės teisės gali būti platesnės (patikrinti).</p>
       </section>
 
+      ${garantinisSkyrius(b)}
+
       <section class="korta"><h2>Kiek paprašė sumokėti?</h2>
         <p class="pastaba">${u.klientoNurodytaSumaCt === undefined ? 'Jei suma skiriasi nuo nurodytos aukščiau, įrašykite.'
           : `Jūs nurodėte: ${eurai(u.klientoNurodytaSumaCt)}.`}</p>
@@ -285,6 +316,24 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
       });
       forma(ctx, el, '#komentaras', async (d) => {
         await ctx.p.palikti(b.id, tekstas(d, 'tekstas'));
+        await ctx.perpiesti();
+      });
+      forma(ctx, el, '#garantinis', async (d, f) => {
+        const ridaT = tekstas(d, 'rida').replace(/\s/g, '');
+        if (ridaT && !/^\d{1,7}$/.test(ridaT)) throw new DalykineKlaida('Rida – tik skaičius kilometrais.');
+        const n = { aprasymas: tekstas(d, 'aprasymas'), rida: ridaT ? Number(ridaT) : undefined };
+        pranestiGarantini(b, { ...n, nuotraukos: fotoVietos(f, 'foto') }, new Date()); // patikra prieš įrašant nuotraukas
+        await ctx.p.pranestiGarantini(b.id, { ...n, nuotraukos: await irasytiNuotraukas(ctx.p, f, 'foto') });
+        ctx.pranesti('Kreipinys išsiųstas servisui.');
+        await ctx.perpiesti();
+      });
+      forma(ctx, el, '#kreipinio-zinute', async (d, f) => {
+        await ctx.p.papildytiGarantini(b.id, f.dataset.kreipinys!, tekstas(d, 'tekstas'));
+        await ctx.perpiesti();
+      });
+      forma(ctx, el, '#kreipinio-uzdarymas', async (_, f) => {
+        if (!confirm('Uždaryti kreipinį?')) return;
+        await ctx.p.uzdarytiGarantini(b.id, f.dataset.kreipinys!);
         await ctx.perpiesti();
       });
       forma(ctx, el, '#atsaukti', async () => {

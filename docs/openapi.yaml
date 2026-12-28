@@ -16,7 +16,7 @@ info:
     Webhook: POST su {"ivykis","bylaId","laikas"}. Antraštės X-Mechanikas-Timestamp ir
     X-Mechanikas-Signature = "sha256=" + HMAC_SHA256(paslaptis, laikas + "." + kūnas) hex.
     Įvykiai: byla.sukurta, byla.atsaukta, samata.patvirtinta, samata.nepasirinkta, pakeitimas.atsakytas,
-    antra_nuomone.prasoma, sumoketa.nurodyta, komentaras.paliktas. Pakartotinio siuntimo nėra.
+    antra_nuomone.prasoma, sumoketa.nurodyta, komentaras.paliktas, garantinis.pranesta. Pakartotinio siuntimo nėra.
 servers:
   - url: http://127.0.0.1:8787
 components:
@@ -104,6 +104,41 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         '200': { description: "{ budas: istrinti | nuasmeninti }" }
+  /api/bylos/{id}/garantinis:
+    post:
+      summary: "Garantinis kreipinys po užbaigto darbo: aprasymas, rida, nuotraukos (iki 4, data URL). Reikia kliento rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Byla }
+  /api/bylos/{id}/garantinis/{kreipinys}/atsakymas:
+    post:
+      summary: "Darbą atlikusio tiekėjo atsakymas: sprendimas (priimta, apziura, atmesta) ir tekstas. Reikia serviso rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: kreipinys, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Byla }
+  /api/bylos/{id}/garantinis/{kreipinys}/zinute:
+    post:
+      summary: "Kliento papildymas. Reikia kliento rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: kreipinys, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Byla }
+  /api/bylos/{id}/garantinis/{kreipinys}/uzdarymas:
+    post:
+      summary: "Kliento uždarymas. Reikia kliento rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: kreipinys, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Byla }
   /api/bylos/{id}/nuotraukos/{nuotraukaId}:
     get:
       summary: "Bylos nuotrauka. Reikia serviso arba kliento rakto."

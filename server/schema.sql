@@ -179,6 +179,35 @@ CREATE TABLE IF NOT EXISTS atsiliepimai (
 );
 
 -- Žurnalas tik pildomas.
+CREATE TABLE IF NOT EXISTS garantiniai (
+  id TEXT PRIMARY KEY,
+  byla_id TEXT NOT NULL REFERENCES bylos(id) ON DELETE CASCADE,
+  eil_nr INTEGER NOT NULL,
+  sukurta TEXT NOT NULL,
+  aprasymas TEXT NOT NULL,
+  rida INTEGER,
+  uzdarytas TEXT
+);
+
+CREATE TABLE IF NOT EXISTS garantiniu_zinutes (
+  byla_id TEXT NOT NULL REFERENCES bylos(id) ON DELETE CASCADE,
+  kreipinio_id TEXT NOT NULL,
+  eil_nr INTEGER NOT NULL,
+  laikas TEXT NOT NULL,
+  kas TEXT NOT NULL CHECK (kas IN ('klientas','tiekejas')),
+  tekstas TEXT NOT NULL,
+  sprendimas TEXT CHECK (sprendimas IN ('priimta','apziura','atmesta')),
+  PRIMARY KEY (kreipinio_id, eil_nr)
+);
+
+CREATE TABLE IF NOT EXISTS garantiniu_nuotraukos (
+  byla_id TEXT NOT NULL REFERENCES bylos(id) ON DELETE CASCADE,
+  kreipinio_id TEXT NOT NULL,
+  eil_nr INTEGER NOT NULL,
+  nuotrauka_id TEXT NOT NULL REFERENCES nuotraukos(id),
+  PRIMARY KEY (kreipinio_id, eil_nr)
+);
+
 CREATE TABLE IF NOT EXISTS zurnalas (
   byla_id TEXT NOT NULL REFERENCES bylos(id),
   eil_nr INTEGER NOT NULL,

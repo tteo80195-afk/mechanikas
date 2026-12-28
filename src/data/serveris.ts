@@ -1,7 +1,8 @@
 import type { TrynimoBudas } from '../domain/duomenys';
+import type { GarantinisSprendimas } from '../domain/tipai';
 import type { Kaip, Komandos, Komentaras } from '../app/komandos';
 import { Paslauga } from '../app/paslauga';
-import { bylosNuotraukos, type NaujaByla, type NaujaSamata, type NaujasPakeitimas, type NaujiIrodymai, type Uzbaigti } from '../domain/byla';
+import { bylosNuotraukos, type NaujaByla, type NaujasKreipinys, type NaujaSamata, type NaujasPakeitimas, type NaujiIrodymai, type Uzbaigti } from '../domain/byla';
 import type { Faktai } from '../domain/faktai';
 import { DalykineKlaida, naujasId, PasenesVaizdas, reikia } from '../domain/pagalbines';
 import type { Byla, DaliesPasiulymas, Nuotrauka, Samata, Tiekejas } from '../domain/tipai';
@@ -235,6 +236,19 @@ export class ServerioPaslauga implements Komandos {
   }
   atsaukti(bylaId: string) {
     return this.siusti('klientas', bylaId, 'atsaukimas', {});
+  }
+  pranestiGarantini(bylaId: string, n: NaujasKreipinys) {
+    const nuotraukos = n.nuotraukos.map((id) => this.laikinos.get(id) ?? id);
+    return this.siusti('klientas', bylaId, 'garantinis', { ...n, nuotraukos });
+  }
+  atsakytiGarantini(bylaId: string, _t: string, id: string, a: { sprendimas: GarantinisSprendimas; tekstas: string }) {
+    return this.siusti('tiekejas', bylaId, `garantinis/${id}/atsakymas`, a);
+  }
+  papildytiGarantini(bylaId: string, id: string, tekstas: string) {
+    return this.siusti('klientas', bylaId, `garantinis/${id}/zinute`, { tekstas });
+  }
+  uzdarytiGarantini(bylaId: string, id: string) {
+    return this.siusti('klientas', bylaId, `garantinis/${id}/uzdarymas`, {});
   }
   async istrintiDuomenis(bylaId: string): Promise<TrynimoBudas> {
     const { budas } = await this.kviesti('DELETE', `/api/bylos/${bylaId}`, this.raktas('klientas', bylaId));

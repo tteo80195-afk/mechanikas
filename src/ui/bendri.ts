@@ -2,11 +2,11 @@ import type { Komandos } from '../app/komandos';
 import type { Atkuriama } from '../data/atsargine';
 import type { ServerioPaslauga } from '../data/serveris';
 import { arPatikrinta } from '../domain/atranka';
-import { arGalioja, galiojanti } from '../domain/byla';
+import { arGalioja, atviraGarantija, galiojanti } from '../domain/byla';
 import type { Faktai } from '../domain/faktai';
 import { DalykineKlaida, PasenesVaizdas, vietineData } from '../domain/pagalbines';
 import { eilutesSuma, eurai, skaicius, skirtumoTekstas, suma } from '../domain/pinigai';
-import type { Byla, DaliesTipas, Eilute, Specializacija, Tiekejas, Vaidmuo } from '../domain/tipai';
+import type { Byla, DaliesTipas, Eilute, GarantinisKreipinys, Specializacija, Tiekejas, Vaidmuo } from '../domain/tipai';
 import { html, type Html } from './html';
 
 export interface Ctx {
@@ -52,7 +52,23 @@ export const data = (t: string) => vietineData(new Date(t));
 export const laikas = (t: string) =>
   new Date(t).toLocaleString('lt-LT', { dateStyle: 'short', timeStyle: 'short' });
 
+const SPRENDIMAS = { priimta: 'Priima', apziura: 'Kviečia apžiūrai', atmesta: 'Nepriima' } as const;
+
+/** Vienas kreipinys su visu susirašinėjimu – vienodai rodomas klientui, servisui ir suvestinėje. */
+export function kreipinioEiga(g: GarantinisKreipinys): Html {
+  const paskutine = g.zinutes.at(-1);
+  return html`<div class="kreipinys">
+    <div class="eile"><strong>Kreipinys ${data(g.sukurta)}</strong><span class="zyma ${g.uzdarytas ? 'uzbaigta' : 'demesys'}">${
+      g.uzdarytas ? 'Uždarytas' : paskutine?.kas === 'tiekejas' ? 'Servisas atsakė' : 'Laukia serviso atsakymo'}</span></div>
+    <p>${g.aprasymas}</p>
+    ${g.rida !== undefined && html`<p class="pastaba">Rida: ${g.rida} km</p>`}
+    ${g.nuotraukos.length ? nuotraukos(g.nuotraukos, 'Garantinio kreipinio nuotrauka') : ''}
+    ${g.zinutes.map((z) => html`<blockquote><small>${z.kas === 'tiekejas' ? `Servisas · ${SPRENDIMAS[z.sprendimas!]}` : 'Klientas'} · ${laikas(z.laikas)}</small>${z.tekstas}</blockquote>`)}
+  </div>`;
+}
+
 export function busena(b: Byla): Html {
+  if (atviraGarantija(b)) return html`<span class="zyma demesys">Garantinis kreipinys</span>`;
   if (b.pakeitimai.some((p) => p.busena === 'laukia')) return html`<span class="zyma demesys">Laukia kliento patvirtinimo</span>`;
   const aktyvios = b.samatos.filter((s) => s.busena === 'aktyvi');
   if (b.busena === 'atvira' && aktyvios.length && !aktyvios.some((s) => arGalioja(s, new Date()))) {

@@ -1,12 +1,12 @@
 import { atstumasKm, galiTeiktiSamata, matoLentoje, MIESTAI } from '../domain/atranka';
-import { arGalioja, galiojanti, irasytiIrodymus, siulytiPakeitima, trukstaIrodymu, vertintiPakeitima } from '../domain/byla';
+import { arGalioja, atviraGarantija, galiojanti, irasytiIrodymus, siulytiPakeitima, trukstaIrodymu, vertintiPakeitima } from '../domain/byla';
 import { DalykineKlaida, reikia, vietineData } from '../domain/pagalbines';
 import { eurai, skaitytiX100, skirtumoTekstas, suma } from '../domain/pinigai';
-import type { Byla, DaliesTipas, Eilute, SenosDalys, Specializacija, Tiekejas, Vaidmuo } from '../domain/tipai';
+import type { Byla, DaliesTipas, Eilute, GarantinisSprendimas, SenosDalys, Specializacija, Tiekejas, Vaidmuo } from '../domain/tipai';
 import { saskaituCsv } from '../integrations/csv';
 import { ics } from '../integrations/ics';
 import {
-  atsisiusti, busena, DALIES_TIPAS, data, eiluciuSarasas, faktaiTrumpai, forma, laikas, nuotraukos, SENOS_DALYS, SPEC,
+  atsisiusti, busena, DALIES_TIPAS, data, eiluciuSarasas, faktaiTrumpai, forma, kreipinioEiga, laikas, nuotraukos, SENOS_DALYS, SPEC,
   sumuJuosta, tekstas, tiekejoVardas, VAIDMUO, type Ctx, type Vaizdas,
 } from './bendri';
 import { eiluciuRedaktorius, fotoLaukas, fotoVietos, irasytiNuotraukas, skaitytiEilutes, susietiRedaktoriu } from './formos';
@@ -281,6 +281,14 @@ export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
           : html`<form id="atsakymas"><label>Jūsų atsakymas (viešas)<textarea name="tekstas" rows="3"></textarea></label>
             <button class="mygtukas pilnas antrinis">Atsakyti</button></form>`}</section>`}
 
+      ${b.garantiniai && html`<section class="korta${atviraGarantija(b) ? ' svarbu' : ''}"><h2>Garantiniai kreipiniai</h2>
+        ${b.garantiniai.map((k) => html`${kreipinioEiga(k)}${!k.uzdarytas && html`<form id="kreipinys-${k.id}" data-kreipinys="${k.id}" novalidate>
+          <label>Sprendimas<select name="sprendimas"><option value="">— pasirinkite —</option>
+            <option value="apziura">Kviečiu apžiūrai</option><option value="priimta">Priimu – sutvarkysime</option><option value="atmesta">Nepriimu</option></select></label>
+          <label>Atsakymas klientui<textarea name="tekstas" rows="3"></textarea></label>
+          <button class="mygtukas pilnas">Atsakyti į kreipinį</button></form>`}`)}
+      </section>`}
+
       <a class="mygtukas pilnas antrinis" href="#/servisas/spausdinti/${b.id}">Įrodymų suvestinė</a>
       `,
 
@@ -353,6 +361,13 @@ export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
         ctx.pranesti('Darbas užbaigtas.');
         await ctx.perpiesti();
         window.scrollTo(0, 0);
+      });
+      forma(ctx, el, '[data-kreipinys]', async (d, f) => {
+        const sprendimas = tekstas(d, 'sprendimas') as GarantinisSprendimas;
+        if (!sprendimas) throw new DalykineKlaida('Pasirinkite sprendimą.');
+        await ctx.p.atsakytiGarantini(b.id, t.id, f.dataset.kreipinys!, { sprendimas, tekstas: tekstas(d, 'tekstas') });
+        ctx.pranesti('Atsakymas išsiųstas.');
+        await ctx.perpiesti();
       });
       forma(ctx, el, '#atsakymas', async (d) => {
         await ctx.p.atsakyti(b.id, t.id, tekstas(d, 'tekstas'));

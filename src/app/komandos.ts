@@ -17,4 +17,5 @@ export type Komandos = Pick<
   | 'nuotrauka' | 'nuotraukaPagalId' | 'sukurtiByla' | 'pateiktiSamata' | 'patvirtintiSamata' | 'siulytiPakeitima'
   | 'atsakytiIPakeitima' | 'irasytiIrodymus' | 'uzbaigti' | 'nurodytiSumoketaSuma' | 'atsaukti'
   | 'prasytiAntrosNuomones' | 'pateiktiNuomone' | 'pasiulytiDali' | 'palikti' | 'atsakyti' | 'registruotiTiekeja' | 'istrintiDuomenis'
+  | 'pranestiGarantini' | 'atsakytiGarantini' | 'papildytiGarantini' | 'uzdarytiGarantini'
 >;

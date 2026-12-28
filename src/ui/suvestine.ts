@@ -1,7 +1,7 @@
 import { galiojanti } from '../domain/byla';
 import { eurai, skirtumoTekstas, suma } from '../domain/pinigai';
 import {
-  data, eiluciuSarasas, laikas, nuotraukos, SENOS_DALYS, SPEC, sumuJuosta, VAIDMUO, zurnalas, type Ctx, type Vaizdas,
+  data, eiluciuSarasas, kreipinioEiga, laikas, nuotraukos, SENOS_DALYS, SPEC, sumuJuosta, VAIDMUO, zurnalas, type Ctx, type Vaizdas,
 } from './bendri';
 import { html } from './html';
 
@@ -58,6 +58,7 @@ export async function suvestine(ctx: Ctx, id: string, kaipTiekejas = false): Pro
         <p>${laikas(u.laikas)} · galutinė ${eurai(u.galutineSumaCt)} · patvirtinta ${eurai(u.patvirtintaSumaCt)} · ${u.laiku ? 'laiku' : 'pavėluota'}</p>
         ${u.klientoNurodytaSumaCt !== undefined && html`<p>Kliento nurodyta paprašyta suma: ${eurai(u.klientoNurodytaSumaCt)}</p>`}
         <p>Garantija dalims ${u.garantija.dalimsMen ? `${u.garantija.dalimsMen} mėn.` : 'nesuteikta'}, darbui ${u.garantija.darbuiMen ? `${u.garantija.darbuiMen} mėn.` : 'nesuteikta'}${u.garantija.kmRiba ? `, iki ${u.garantija.kmRiba} km` : ''} ${u.garantija.salygos}</p>`}
+      ${b.garantiniai && html`<h2>Garantiniai kreipiniai</h2>${b.garantiniai.map(kreipinioEiga)}`}
       ${kitos.length > 0 && html`<h2>Kitos sąmatos</h2><ul>${kitos.map((s) =>
         html`<li>${data(s.sukurta)} ${vardas(s.tiekejasId)}: ${eurai(suma(s.eilutes))} (${s.busena}) — ${s.diagnoze}</li>`)}</ul>`}
       ${nuomones.length > 0 && html`<h2>Antros nuomonės</h2>${nuomones.map((n) => {

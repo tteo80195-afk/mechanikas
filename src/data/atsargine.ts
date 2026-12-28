@@ -190,6 +190,21 @@ function byla(x: unknown, tiekejai: Set<string>): Byla {
         }),
       });
     }),
+    garantiniai: gal(b.garantiniai, (v) => sarasas(v, (x) => {
+      const g = obj(x, 'kreipinys');
+      return be({
+        id: id(g.id, 'kreipinys'), sukurta: tekstas(g.sukurta, 'data'), aprasymas: tekstas(g.aprasymas, 'kreipinys'),
+        rida: gal(g.rida, (z) => sveikas(z, 'rida')), nuotraukos: ids(g.nuotraukos, 'nuotraukos'),
+        uzdarytas: gal(g.uzdarytas, (z) => tekstas(z, 'data')),
+        zinutes: sarasas(g.zinutes, (y) => {
+          const z = obj(y, 'žinutė');
+          return be({
+            laikas: tekstas(z.laikas, 'data'), kas: viena(z.kas, ['klientas', 'tiekejas'], 'žinutė'), tekstas: tekstas(z.tekstas, 'žinutė'),
+            sprendimas: gal(z.sprendimas, (s) => viena(s, ['priimta', 'apziura', 'atmesta'], 'sprendimas')),
+          });
+        }, 'žinutės'),
+      });
+    }, 'kreipiniai')),
     zurnalas: sarasas(b.zurnalas, (v) => {
       const z = obj(v, 'žurnalas');
       return be({

@@ -190,6 +190,7 @@ export class SqliteSaugykla implements Saugykla {
       this.pamirsti(byla.id);
       this.run('DELETE FROM zurnalas WHERE byla_id=?', byla.id);
       this.run('DELETE FROM bylos_nuotraukos WHERE byla_id=?', byla.id);
+      this.run('DELETE FROM garantiniu_nuotraukos WHERE byla_id=?', byla.id);
       this.run('DELETE FROM bylos WHERE id=?', byla.id);
       this.trintiNuotraukas(bylosNuotraukos(byla));
     });
@@ -208,7 +209,8 @@ export class SqliteSaugykla implements Saugykla {
   }
 
   valytiNepanaudotas(senesnesUz: Date): void {
-    const salyga = 'ikelta < ? AND id NOT IN (SELECT nuotrauka_id FROM bylos_nuotraukos)';
+    const salyga = `ikelta < ? AND id NOT IN (SELECT nuotrauka_id FROM bylos_nuotraukos)
+      AND id NOT IN (SELECT nuotrauka_id FROM garantiniu_nuotraukos)`;
     if (!this.vienas(`SELECT 1 FROM nuotraukos WHERE ${salyga}`, senesnesUz.toISOString())) return;
     this.trinant(() => this.run(`DELETE FROM nuotraukos WHERE ${salyga}`, senesnesUz.toISOString()));
   }
@@ -304,8 +306,20 @@ export class SqliteSaugykla implements Saugykla {
         tekstas: a.tekstas, laikas: a.laikas,
         atsakymas: a.atsakymo_tekstas ? { tekstas: a.atsakymo_tekstas, laikas: a.atsakymo_laikas } : undefined,
       }),
+      garantiniai: this.garantiniai(id),
       zurnalas: pagal('zurnalas').map((z) => be({ laikas: z.laikas, kas: z.kas, tekstas: z.tekstas, matoTiekejas: z.mato_tiekejas })),
     });
+  }
+
+  private garantiniai(bylaId: string): Byla['garantiniai'] {
+    const eil = this.visi('SELECT * FROM garantiniai WHERE byla_id=? ORDER BY eil_nr', bylaId);
+    if (!eil.length) return undefined;
+    return eil.map((g) => be({
+      id: g.id, sukurta: g.sukurta, aprasymas: g.aprasymas, rida: g.rida, uzdarytas: g.uzdarytas,
+      nuotraukos: this.visi('SELECT nuotrauka_id FROM garantiniu_nuotraukos WHERE kreipinio_id=? ORDER BY eil_nr', g.id).map((x) => x.nuotrauka_id),
+      zinutes: this.visi('SELECT * FROM garantiniu_zinutes WHERE kreipinio_id=? ORDER BY eil_nr', g.id)
+        .map((z) => be({ laikas: z.laikas, kas: z.kas, tekstas: z.tekstas, sprendimas: z.sprendimas })),
+    }));
   }
 
   async issaugotiByla(byla: Byla): Promise<Byla> {
@@ -334,7 +348,7 @@ export class SqliteSaugykla implements Saugykla {
       ...Object.values(eilute),
     );
 
-    for (const l of ['samatos', 'patvirtinimai', 'pakeitimai', 'eilutes', 'bylos_nuotraukos', 'daliu_numeriai', 'uzbaigimai', 'nuomones', 'daliu_pasiulymai', 'atsiliepimai']) {
+    for (const l of ['garantiniai', 'garantiniu_zinutes', 'garantiniu_nuotraukos', 'samatos', 'patvirtinimai', 'pakeitimai', 'eilutes', 'bylos_nuotraukos', 'daliu_numeriai', 'uzbaigimai', 'nuomones', 'daliu_pasiulymai', 'atsiliepimai']) {
       this.run(`DELETE FROM ${l} WHERE byla_id=?`, id);
     }
 
@@ -393,6 +407,15 @@ export class SqliteSaugykla implements Saugykla {
       id: d.id, byla_id: id, eil_nr: n, tiekejas_id: d.tiekejasId, laikas: d.laikas, pavadinimas: d.pavadinimas,
       dalies_tipas: d.daliesTipas, kaina_ct: d.kainaCt, dalies_numeris: d.daliesNumeris,
     }));
+    b.garantiniai?.forEach((g, n) => {
+      this.iterpti('garantiniai', {
+        id: g.id, byla_id: id, eil_nr: n, sukurta: g.sukurta, aprasymas: g.aprasymas, rida: g.rida ?? null, uzdarytas: g.uzdarytas ?? null,
+      });
+      g.zinutes.forEach((z, m) => this.iterpti('garantiniu_zinutes', {
+        byla_id: id, kreipinio_id: g.id, eil_nr: m, laikas: z.laikas, kas: z.kas, tekstas: z.tekstas, sprendimas: z.sprendimas ?? null,
+      }));
+      g.nuotraukos.forEach((f, m) => this.iterpti('garantiniu_nuotraukos', { byla_id: id, kreipinio_id: g.id, eil_nr: m, nuotrauka_id: f }));
+    });
     const at = b.atsiliepimas;
     if (at) {
       this.iterpti('atsiliepimai', {

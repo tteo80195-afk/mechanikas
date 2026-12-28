@@ -250,6 +250,38 @@ try {
   await page.reload();
   await mygtukas('Spausdinti / išsaugoti PDF').waitFor();
 
+  // Garantinis kreipinys: klientas praneša, servisas atsako, klientas uždaro
+  await eiti(`#/klientas/byla/${id}`);
+  await page.getByText('Pranešti servisui apie gedimą').click();
+  await tekstas('Serviso nurodyta garantija');
+  const gf = page.locator('#garantinis');
+  await gf.getByRole('button', { name: 'Pranešti servisui' }).click();
+  await gf.locator('.klaida', { hasText: 'Aprašykite' }).waitFor();
+  await gf.locator('[name=aprasymas]').fill('Po savaitės vėl cypia.');
+  await gf.locator('input[type=file]').setInputFiles(await foto('po savaitės'));
+  await gf.getByRole('button', { name: 'Pranešti servisui' }).click();
+  await tekstas('Laukia serviso atsakymo');
+  await eiti('#/servisas');
+  await tekstas('Garantinis kreipinys');
+  await eiti(`#/servisas/byla/${id}`);
+  const af = page.locator('form[id^=kreipinys-]');
+  await af.locator('select').selectOption('apziura');
+  await af.locator('textarea').fill('Atvažiuokite pirmadienį 9 val.');
+  await prieinamumas(page, 'garantinis: servisas');
+  await af.getByRole('button', { name: 'Atsakyti į kreipinį' }).click();
+  await tekstas('Kviečia apžiūrai');
+  await eiti(`#/klientas/byla/${id}`);
+  await tekstas('Atvažiuokite pirmadienį');
+  await page.locator('#kreipinio-zinute textarea').fill('Atvažiuosiu.');
+  await mygtukas('Siųsti servisui').click();
+  await tekstas('Atvažiuosiu.');
+  await prieinamumas(page, 'garantinis: klientas');
+  await patikrintiPloti('garantinis');
+  await ekranas('klientas-garantinis', true);
+  page.once('dialog', (d) => d.accept());
+  await mygtukas('Problema išspręsta').click();
+  await tekstas('Uždarytas');
+
   // Duomenų ištrynimas
   await eiti('#/klientas');
   page.once('dialog', (d) => d.accept());
