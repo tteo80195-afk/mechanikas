@@ -5,7 +5,7 @@
 ## Trumpai: ko reikia iš jūsų, pagal svarbą
 
 1. **Išbandyti telefone** (iPhone ir Android): įdiegti, sukurti bylą, fotografuoti kamera. Tai patikrinta tik naršyklėje, ne tikruose įrenginiuose.
-2. **Parodyti 2–3 vairuotojams** ir paklausti, ar jie tai naudotų prie savo serviso.
+2. **Parodyti 2–3 vairuotojams** „Atiduodu automobilį į servisą“ ir pažiūrėti, ar jie tai užpildytų tikro apsilankymo metu. Tai svarbiausias bandymas: jam nereikia nei servisų, nei serverio.
 3. **Nuspręsti, ar skelbti internete** (GitHub Pages). Be to kiti programos neišbandys.
 4. Sprendimai lentelėje žemiau – pirmiausia prisijungimas ir kas yra platformos valdytojas.
 
@@ -61,6 +61,12 @@ Sąrašas – [PLANAS.md](../PLANAS.md#patikrinti-prieš-paleidžiant-teisiniai-
 6. **Antrą nuomonę gali rašyti ir konkurentas, pateikęs sąmatą tai pačiai bylai.** Reikia nuspręsti, ar tai leisti.
 7. **Raktų galiojimo terminai** – dabar tiekėjo raktas galioja 365 d., bylos raktas 730 d. (garantija gali būti ilgesnė). Nuspręskite, ar tiek tinka ir kaip klientas gautų naują raktą (dabar išduoda tik administratorius komanda).
 8. **Užklausų ribos** (600/min, 20 blogų raktų/min, 30 naujų bylų/val. vienam IP) parinktos bandymams. Už tarpininko ar bendro tinklo visi turės tą patį IP – prieš viešą paleidimą reikia nurodyti patikimą tarpininką.
+
+## Savarankiška vairuotojo byla
+
+- *Patikrinti su teisininku:* kiek tokie paties vairuotojo įrašai ir SMS sveria ginče; ar pokalbio telefonu galima nefiksuoti kitaip.
+- Įrašai yra tik telefone: pametus jį be atsarginės kopijos, dingsta. Automatinės kopijos reikalautų paskyrų ir serverio.
+- **Jūsų sprendimas:** ar vėliau leisti servisui patvirtinti vairuotojo įrašą (pvz., nuoroda žinutėje). Tam reikia viešo serverio.
 
 ## Garantiniai kreipiniai
 

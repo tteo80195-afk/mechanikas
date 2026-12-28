@@ -44,10 +44,25 @@ try {
 
   await eiti(`#/klientas/byla/${id}`);
   await ekranas('samata-klientui');
-  await page.locator('[name=sutinku]').check();
-  await mygtukas('Patvirtinti sąmatą').click();
+  await eiti(`#/lenta/byla/${id}`);
+  await kaip('demo-mobilus');
+  await sf.locator('[name=diagnoze]').fill('Tik kaladėlės, keitimas vietoje.');
+  await eilute(sf, 'dalis', { pavadinimas: 'Priekinės kaladėlės', tipas: 'naudota', kaina: '20' });
+  await eilute(sf, 'darbas', { pavadinimas: 'Keitimas vietoje', kiekis: '2', kaina: '28' });
+  await sf.locator('[name=pabaiga]').fill(poDienu(5));
+  await sf.locator('[name=gd]').fill('3');
+  await sf.getByRole('button', { name: 'Pateikti sąmatą' }).click();
+  await tekstas('Keisti sąmatą');
+  await eiti(`#/klientas/byla/${id}`);
+  await ekranas('samatu-palyginimas', 'table.palyginti');
+  const pirma = page.locator('section.samata', { hasText: 'Pavyzdys' });
+  await pirma.locator('[name=sutinku]').check();
+  await pirma.locator('[name=senos]').check();
+  await pirma.getByRole('button', { name: 'Patvirtinti sąmatą' }).click();
   await tekstas('Patvirtinti darbai');
 
+  await eiti('#/servisas');
+  await kaip('demo-servisas');
   await eiti(`#/servisas/byla/${id}`);
   await page.getByText('Reikia papildomo darbo').click();
   const pf = page.locator('#pakeitimas');
@@ -89,6 +104,39 @@ try {
   await eiti(`#/spausdinti/${id}`);
   await mygtukas('Spausdinti / išsaugoti PDF').waitFor();
   await ekranas('suvestine');
+
+  // Servisas, kuris programa nesinaudoja
+  await eiti('#/mano/nauja');
+  const nf = page.locator('#mano-nauja');
+  await nf.locator('[name=servisas]').fill('Meistras iš gretimos gatvės');
+  await nf.locator('[name=automobilis]').fill('Pavyzdys Universalas');
+  await nf.locator('[name=darbas]').fill('Keisti priekines kaladėles.');
+  await nf.locator('[name=senos]').check();
+  await nf.locator('[name=suma]').fill('90');
+  await mygtukas('Išsaugoti').click();
+  await tekstas('servisas nepatvirtino');
+  const mano = page.url().split('/').pop();
+  const perd = page.locator('#mano-perdavimas');
+  await perd.locator('[name=rida]').fill('150000');
+  await perd.locator('[name=kuras]').selectOption('puse');
+  await perd.getByRole('button', { name: 'Įrašyti perdavimą' }).click();
+  await perd.waitFor({ state: 'detached' });
+  await page.getByText('Servisas siūlo papildomą darbą ar didina kainą').click();
+  const sk = page.locator('#mano-skambutis');
+  await sk.locator('[name=prase]').fill('Keisti priekinius diskus');
+  await sk.locator('[name=suma]').fill('60');
+  await sk.getByLabel('Nesutikau').check();
+  await sk.getByRole('button', { name: 'Įrašyti siūlymą' }).click();
+  await tekstas('Serviso siūlymas');
+  await page.getByText('Gavau sąskaitą').click();
+  await page.locator('#mano-saskaita [name=suma]').fill('150');
+  await page.getByRole('button', { name: 'Įrašyti sąskaitą' }).click();
+  await tekstas('didesnė, nei sutarėte');
+  await eiti(`#/mano/byla/${mano}`);
+  await ekranas('savarankiska-byla', '.savi');
+  await eiti('#/mano/suvestine/' + mano);
+  await mygtukas('Spausdinti / išsaugoti PDF').waitFor();
+  await ekranas('savarankiska-suvestine');
 
   if (t.klaidos.length) throw new Error(t.klaidos.join('\n'));
   console.log('Ekrano kopijos – docs/ekranai/');

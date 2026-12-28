@@ -66,6 +66,8 @@ Pirmame etape paruošiamos tik sąsajos ir aprašas `docs/INTEGRACIJOS.md`:
 - [x] Įdiegiama telefone, naršyklės režimu veikia be ryšio
 - [x] Aiški žyma „Laukia jūsų patvirtinimo“
 - [x] Serverio ir sąsajos saugumo bei prieinamumo patikros
+- [x] Vairuotojo savarankiška byla: veikia su bet kuriuo servisu
+- [x] Sąmatų palyginimas (be „geriausios“), senų dalių susigrąžinimas, žadėta garantija sąmatoje
 
 ## Prototipo sprendimai (pakeiskite, jei netinka)
 
@@ -77,6 +79,9 @@ Pirmame etape paruošiamos tik sąsajos ir aprašas `docs/INTEGRACIJOS.md`:
 - Užbaigimo laiką įrašo sistema, ne servisas.
 - Garantinį kreipinį uždaro tik klientas. Pranešti galima ir pasibaigus serviso nurodytam terminui (programa nesprendžia, ar garantija taikoma).
   Vienu metu – vienas atviras kreipinys byloje.
+- Savarankiška byla visada lieka tik telefone (ir serverio režime). Įrašai tik pridedami; klaidingas atšaukiamas, bet lieka matomas.
+  Sutikus su darbu be kainos, programa neteigia, kad paprašyta per daug.
+- Suteikus trumpesnę garantiją, nei žadėta sąmatoje, darbą užbaigti leidžiama, bet tai aiškiai parodoma (kaip ir viršyta suma).
 - Visos sumos saugomos centais (sveikais skaičiais).
 
 ## Patikrinti prieš paleidžiant (teisiniai ir faktiniai klausimai)

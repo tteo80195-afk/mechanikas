@@ -11,6 +11,8 @@ nuotraukas, galutinės sumos palyginimą, garantiją ir suvestinę ginčui. Plan
 | Pradžia | Sąmata klientui | Papildomas darbas |
 |---|---|---|
 | <img src="docs/ekranai/pradzia.png" width="240" alt="Pradinis puslapis"> | <img src="docs/ekranai/samata-klientui.png" width="240" alt="Gauta sąmata laukia patvirtinimo"> | <img src="docs/ekranai/pakeitimas-klientui.png" width="240" alt="Papildomo darbo prašymas su nuotrauka ir skirtumu"> |
+| **Sąmatų palyginimas** | **Servisas be programos** | **Vairuotojo suvestinė** |
+| <img src="docs/ekranai/samatu-palyginimas.png" width="240" alt="Dviejų sąmatų palyginimo lentelė"> | <img src="docs/ekranai/savarankiska-byla.png" width="240" alt="Vairuotojo įrašai: sutarta suma, sąskaita ir skirtumas"> | <img src="docs/ekranai/savarankiska-suvestine.png" width="240" alt="Vairuotojo įrašų suvestinė ginčui"> |
 | **Garantijos kortelė** | **Garantinis kreipinys** | **Suvestinė ginčui** |
 | <img src="docs/ekranai/garantijos-kortele.png" width="240" alt="Garantijos kortelė"> | <img src="docs/ekranai/garantinis-kreipinys.png" width="240" alt="Garantinis kreipinys"> | <img src="docs/ekranai/suvestine.png" width="240" alt="Įrodymų suvestinė"> |
 
@@ -18,6 +20,10 @@ nuotraukas, galutinės sumos palyginimą, garantiją ir suvestinę ginčui. Plan
 
 **Veikia:**
 
+- **su bet kuriuo servisu, net jei jis programa nesinaudoja:** vairuotojas įsirašo sutartą sumą ir sąmatos nuotrauką,
+  automobilio perdavimą, papildomų darbų siūlymus ir atsakymus, sąskaitą; mato skirtumą ir spausdina suvestinę.
+  Tai jo paties įrašai, servisas jų nepatvirtina, ir niekam kitam jie nerodomi;
+- sąmatų palyginimas, prašymas grąžinti senas dalis, žadėtos garantijos palyginimas su suteikta;
 - visas remonto bylos kelias: gedimas → sąmata → patvirtinimas → pakeitimai su nuotrauka → įrodymai → užbaigimas →
   garantija → garantinis kreipinys → suvestinė ginčui;
 - antra nuomonė, dalių pasiūlymai, faktai apie tiekėją iš užbaigtų darbų;
@@ -61,7 +67,9 @@ npm run dev -- --host
 
 ## Kaip išbandyti visą srautą
 
-Viename naršyklės lange esate ir klientas, ir tiekėjas.
+**Servisas, kuris programa nesinaudoja:** pradžios ekrane „Atiduodu automobilį į servisą“.
+
+**Servisas programoje** (viename naršyklės lange esate ir klientas, ir tiekėjas):
 
 1. **Klientas** → „Aprašyti gedimą“ (miestas Kaunas, sritis Stabdžiai).
 2. **Darbų lenta** → „DEMO Autoservisas“ → atidarykite užklausą → pateikite sąmatą.

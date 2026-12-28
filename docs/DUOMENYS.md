@@ -20,6 +20,12 @@ Nuotraukose gali būti veidų, dokumentų ar numerių. Serveris pašalina nuotra
 - Naršyklės režimas: tik šios naršyklės saugykla. Kopijos failas – ten, kur jį išsaugojo klientas.
 - Serverio režimas: SQLite failas serveryje ir jo atsarginės kopijos (`npm run serveris -- kopija`).
 
+## Savarankiškos vairuotojo bylos
+
+Serviso pavadinimas ir telefonas, automobilis, įrašai, sumos ir nuotraukos saugomi **tik šioje naršyklėje**, serveriui
+nesiunčiami ir niekam nerodomi. Jos patenka į atsarginę kopiją, ištrinamos po vieną arba kartu su visais naršyklės duomenimis.
+Serviso telefonas ir vardas yra trečiojo asmens duomenys (**patikrinti**, ar vairuotojui asmeniniam naudojimui to užtenka).
+
 ## Ką gali klientas
 
 - **Atsisiųsti bylos duomenis** (bylos apačioje, „Mano duomenys“): visa byla su nuotraukomis, JSON.
