@@ -6,6 +6,9 @@
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--fonas); color: var(--tekstas); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; }
 h1 { font-size: 1.15rem; margin: 0; }
+:focus-visible { outline: 3px solid var(--akcentas); outline-offset: 2px; }
+.virsus :focus-visible, .juosta :focus-visible { outline-color: #ffc83d; }
+h1:focus, h1:focus-visible { outline: none; }
 .virsus h1 { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 h2 { font-size: 1.05rem; margin: 4px 0 8px; }
 h3 { font-size: .95rem; margin: 12px 0 6px; }
@@ -15,7 +18,7 @@ small { color: var(--blankus); font-size: .84rem; }
 
 .virsus { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; background: var(--tamsi); color: #fff; padding: 8px 12px; min-height: 52px; }
 .atnaujinti { margin-left: auto; flex: none; font: inherit; font-size: .8rem; font-weight: 600; color: #fff; background: transparent; border: 1px solid #7f93b3; border-radius: 8px; padding: 0 10px; min-height: 40px; cursor: pointer; }
-.atgal { color: #fff; font-size: 2rem; line-height: 1; text-decoration: none; padding: 0 12px 4px 4px; }
+.atgal { display: grid; place-items: center; flex: none; width: 44px; height: 44px; color: #fff; font-size: 2rem; line-height: 1; text-decoration: none; }
 .logo { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 8px; background: #ffc83d; color: var(--tamsi); font-weight: 800; text-decoration: none; }
 .didelis { font-size: 1.35rem; line-height: 1.25; }
 .zingsniai { margin: 6px 0; padding-left: 22px; }
@@ -38,9 +41,9 @@ main { max-width: 640px; margin: 0 auto; padding: 12px 12px calc(84px + env(safe
 .zyma.demesys, .zyma.demo { background: var(--demesys-fonas); color: var(--demesys); }
 
 label { display: block; margin: 10px 0; font-weight: 600; font-size: .9rem; min-width: 0; }
-input, select, textarea { display: block; width: 100%; margin-top: 4px; font: inherit; font-weight: 400; color: inherit; background: #fff; border: 1px solid #aeb9c7; border-radius: 8px; padding: 10px; min-height: 44px; }
+input, select, textarea { display: block; width: 100%; margin-top: 4px; font: inherit; font-weight: 400; color: inherit; background: #fff; border: 1px solid #76849a; border-radius: 8px; padding: 10px; min-height: 44px; }
 input[type=file] { font-size: .85rem; padding: 8px; }
-.varnele { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; min-height: 32px; }
+.varnele { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; min-height: 44px; padding: 11px 0; margin: 2px 0; }
 .varnele input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: none; }
 fieldset { border: 1px solid var(--linija); border-radius: 8px; margin: 10px 0; padding: 4px 10px 8px; min-width: 0; }
 legend { font-weight: 700; font-size: .85rem; padding: 0 4px; }
@@ -51,7 +54,7 @@ legend { font-weight: 700; font-size: .85rem; padding: 0 4px; }
 .mygtukas.pavojus { background: #fff; color: var(--blogai); border-color: var(--blogai); }
 button:disabled { opacity: .55; }
 .nuoroda { display: block; background: none; border: 0; color: var(--akcentas); text-decoration: underline; font: inherit; font-size: .88rem; padding: 10px 0; min-height: 44px; cursor: pointer; }
-summary { font-weight: 700; cursor: pointer; padding: 4px 0; }
+summary { font-weight: 700; cursor: pointer; padding: 11px 0; min-height: 44px; }
 
 .eilutes { list-style: none; margin: 8px 0; padding: 0; }
 .eilutes li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--linija); }
@@ -92,6 +95,7 @@ footer { margin-top: 24px; }
 
 #pranesimas { position: fixed; left: 12px; right: 12px; bottom: 80px; margin: 0 auto; max-width: 616px; background: var(--tamsi); color: #fff; padding: 12px; border-radius: 10px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 3; }
 #pranesimas.matomas { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { #pranesimas { transition: none; } }
 
 @media print {
   .virsus, .apacia, .atnaujinti, .prototipas, .nespausdinti, #pranesimas, footer { display: none !important; }

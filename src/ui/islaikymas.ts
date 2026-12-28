@@ -4,6 +4,10 @@
  * Forma atpažįstama pagal id, todėl į jį įeina tai, su kuo sutinkama (pvz., sąmatos ID).
  */
 export function islaikytiIvestis(sena: HTMLElement, nauja: HTMLElement): void {
+  // Pasikeitus, kieno vardu žiūrima (kitame skirtuke pakeistas tiekėjas), juodraščiai neperkeliami.
+  const kas = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-kas]')?.dataset.kas;
+  if (kas(sena) !== kas(nauja)) return;
+
   const aktyvus = document.activeElement instanceof HTMLElement && sena.contains(document.activeElement)
     ? document.activeElement : null;
 

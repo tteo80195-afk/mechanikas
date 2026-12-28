@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { prieinamumas } from './bendra.mjs';
 
 const EKRANAI = new URL('./ekranai/', import.meta.url).pathname;
 await mkdir(EKRANAI, { recursive: true });
@@ -25,6 +26,7 @@ async function patikrintiPloti(vieta) {
   assert.ok(plotis <= 360, `${vieta}: puslapis platesnis už ekraną (${plotis}px)`);
 }
 async function ekranas(vardas, visas = false) {
+  await prieinamumas(page, vardas);
   await patikrintiPloti(vardas);
   await page.screenshot({ path: `${EKRANAI}${String(++nr).padStart(2, '0')}-${vardas}.png`, fullPage: visas });
 }

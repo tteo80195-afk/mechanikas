@@ -84,7 +84,7 @@ function pakeitimoKorta(p: Pakeitimas, pradineCt: number): Html {
   return html`<section class="korta svarbu" id="pakeitimas">
     <h2>Reikia jūsų patvirtinimo</h2>
     <p>${p.priezastis}</p>
-    ${p.nuotraukos.length ? nuotraukos(p.nuotraukos) : ''}
+    ${p.nuotraukos.length ? nuotraukos(p.nuotraukos, 'Pakeitimo nuotrauka') : ''}
     <ul class="priezastys">${v.priezastys.map((x) => html`<li>${x}</li>`)}</ul>
     <dl class="skirtumai">
       <dt>Buvo patvirtinta</dt><dd>${eurai(p.ankstesneSumaCt)}</dd>
@@ -150,7 +150,7 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
       ${laukia && pakeitimoKorta(laukia, b.patvirtinimas!.sumaCt)}
       ${sumuJuosta(b)}
 
-      <section class="korta"><h2>Gedimas</h2><p>${b.aprasymas}</p>${b.nuotraukos.length ? nuotraukos(b.nuotraukos) : ''}</section>
+      <section class="korta"><h2>Gedimas</h2><p>${b.aprasymas}</p>${b.nuotraukos.length ? nuotraukos(b.nuotraukos, 'Gedimo nuotrauka') : ''}</section>
 
       ${b.busena === 'atvira' && html`<h2>Sąmatos</h2>${samatos.length ? samatos
         : html`<p class="pastaba">Dar niekas nepateikė sąmatos. Ją gali pateikti tiekėjas iš skirtuko „Darbų lenta“.</p>`}`}
@@ -174,7 +174,7 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
         <p class="pastaba">Patvirtinta ${laikas(b.patvirtinimas!.laikas)} · baigti iki ${g.pabaigosData}</p></section>
 
         <section class="korta"><h2>Įrodymai</h2>
-          <h3>Prieš</h3>${nuotraukos(i.pries)}<h3>Po</h3>${nuotraukos(i.po)}
+          <h3>Prieš</h3>${nuotraukos(i.pries, 'Nuotrauka prieš remontą')}<h3>Po</h3>${nuotraukos(i.po, 'Nuotrauka po remonto')}
           <dl class="skirtumai"><dt>Rida</dt><dd>${i.rida !== undefined ? `${i.rida} km` : '—'}</dd>
             <dt>Senos dalys</dt><dd>${i.senosDalys ? SENOS_DALYS[i.senosDalys] : '—'}</dd></dl>
         </section>`}

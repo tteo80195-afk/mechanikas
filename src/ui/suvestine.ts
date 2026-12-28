@@ -39,7 +39,7 @@ export async function suvestine(ctx: Ctx, id: string, kaipTiekejas = false): Pro
         ${b.automobilis.vin && html`<dt>VIN</dt><dd>${b.automobilis.vin}</dd>`}
       </dl>
       <h2>Gedimas (${SPEC[b.specializacija]}, ${laikas(b.sukurta)})</h2>
-      <p>${b.aprasymas}</p>${nuotraukos(b.nuotraukos)}
+      <p>${b.aprasymas}</p>${nuotraukos(b.nuotraukos, 'Gedimo nuotrauka')}
       ${sumuJuosta(b)}
       ${pv && html`<h2>Pradinė patvirtinta sąmata</h2>
         <p>${b.samatos.find((s) => s.id === pv.samataId)?.diagnoze}</p>
@@ -48,9 +48,9 @@ export async function suvestine(ctx: Ctx, id: string, kaipTiekejas = false): Pro
       ${b.pakeitimai.length > 0 && html`<h2>Pakeitimai</h2>${b.pakeitimai.map((p, n) => html`
         <h3>${n + 1}. ${laikas(p.sukurta)} — ${skirtumoTekstas(p.naujaSumaCt - p.ankstesneSumaCt)}
           (${{ laukia: 'laukia atsakymo', patvirtinta: 'patvirtinta', atmesta: 'atmesta', automatinis: p.naujaSumaCt < p.ankstesneSumaCt ? 'atpiginimas' : 'paankstinta data' }[p.busena]}${p.atsakyta ? ` ${laikas(p.atsakyta)}` : ''})</h3>
-        <p>${p.priezastis}</p>${p.nuotraukos.length ? nuotraukos(p.nuotraukos) : ''}${eiluciuSarasas(p.eilutes)}`)}`}
+        <p>${p.priezastis}</p>${p.nuotraukos.length ? nuotraukos(p.nuotraukos, 'Pakeitimo nuotrauka') : ''}${eiluciuSarasas(p.eilutes)}`)}`}
       ${g && html`<h2>Įrodymai</h2>
-        <h3>Prieš</h3>${nuotraukos(i.pries)}<h3>Po</h3>${nuotraukos(i.po)}
+        <h3>Prieš</h3>${nuotraukos(i.pries, 'Nuotrauka prieš remontą')}<h3>Po</h3>${nuotraukos(i.po, 'Nuotrauka po remonto')}
         <dl class="skirtumai"><dt>Rida</dt><dd>${i.rida ?? '—'} km</dd>
           <dt>Senos dalys</dt><dd>${i.senosDalys ? SENOS_DALYS[i.senosDalys] : '—'}</dd></dl>
         <h3>Galiojantys darbai ir dalių numeriai</h3>${eiluciuSarasas(g.eilutes, i.daliuNumeriai)}`}

@@ -17,6 +17,8 @@ export interface Ctx {
   perpiesti(svarus?: boolean): Promise<void>;
   pranesti(tekstas: string): void;
   isvalytiPranesima(): void;
+  /** Veiksmas nepavyko ir vaizdas nepasikeitė – tą patį mygtuką galima spausti iškart. */
+  leistiKartoti(): void;
 }
 
 export interface Vaizdas {
@@ -101,9 +103,10 @@ export function sumuJuosta(b: Byla): Html {
     : 'Galutinė suma neviršija patvirtintos.'}</p>`}`;
 }
 
-export function nuotraukos(ids: string[]): Html {
+export function nuotraukos(ids: string[], aprasas = 'Nuotrauka'): Html {
   if (!ids.length) return html`<p class="pastaba">Nuotraukų nėra.</p>`;
-  return html`<div class="foto">${ids.map((id) => html`<figure><img data-foto="${id}" alt="Nuotrauka"><figcaption></figcaption></figure>`)}</div>`;
+  return html`<div class="foto">${ids.map((id, n) =>
+    html`<figure><img data-foto="${id}" alt="${aprasas} ${n + 1} iš ${ids.length}"><figcaption></figcaption></figure>`)}</div>`;
 }
 
 export async function ikeltiNuotraukas(el: HTMLElement, p: Komandos): Promise<void> {
@@ -148,6 +151,7 @@ export async function vykdyti(ctx: Ctx, el: HTMLElement, veiksmas: () => Promise
       return;
     }
     if (!(e instanceof DalykineKlaida)) console.error(e);
+    ctx.leistiKartoti();
     klaida.textContent = e instanceof Error ? e.message : String(e);
     klaida.scrollIntoView({ block: 'nearest' });
     // Jei vartotojas jau perėjo kitur, senos formos klaidos nerodome.

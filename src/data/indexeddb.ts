@@ -1,3 +1,4 @@
+import { DalykineKlaida } from '../domain/pagalbines';
 import type { Byla, Nuotrauka, Tiekejas } from '../domain/tipai';
 import { VersijosKonfliktas, type Saugykla } from './saugykla';
 
@@ -13,7 +14,10 @@ function laukti<T>(r: IDBRequest<T>): Promise<T> {
 function baigta(tx: IDBTransaction): Promise<void> {
   return new Promise((ok, klaida) => {
     tx.oncomplete = () => ok();
-    tx.onabort = tx.onerror = () => klaida(tx.error ?? new Error('Nepavyko įrašyti (gal pritrūko vietos?).'));
+    // Klausoma tik „abort“: per „error“ tx.error dar tuščias.
+    tx.onabort = () => klaida(tx.error?.name === 'QuotaExceededError'
+      ? new DalykineKlaida('Naršyklės saugykla pilna – neįrašyta. Atlaisvinkite vietos įrenginyje ir bandykite dar kartą.')
+      : tx.error ?? new Error('Nepavyko įrašyti.'));
   });
 }
 

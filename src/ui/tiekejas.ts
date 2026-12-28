@@ -26,7 +26,8 @@ async function dabartinis(ctx: Ctx): Promise<{ visi: Tiekejas[]; t: Tiekejas }> 
 }
 
 function parinkiklis(visi: Tiekejas[], t: Tiekejas): Html {
-  return html`${visi.length > 1 ? html`<label class="parinkiklis">Žiūrite kaip
+  return html`<span hidden data-kas="${t.id}"></span>
+    ${visi.length > 1 ? html`<label class="parinkiklis">Žiūrite kaip
     <select data-tiekejas>${visi.map((x) => html`<option value="${x.id}" ${x.id === t.id ? 'selected' : ''}>${x.pavadinimas}</option>`)}</select></label>`
     : html`<p class="parinkiklis">Prisijungta: <b>${t.pavadinimas}</b></p>`}
     <p class="pastaba">${VAIDMUO[t.vaidmuo]} · ${t.miestas}, iki ${t.spindulysKm} km · ${t.specializacijos.map((s) => SPEC[s]).join(', ')}</p>`;
@@ -85,7 +86,7 @@ export async function lentosByla(ctx: Ctx, id: string): Promise<Vaizdas> {
     ...pagrindas,
     turinys: html`${parinkiklis(visi, t)}
       <section class="korta"><small>${SPEC[b.specializacija]} · ${b.miestas}</small>
-        <p>${b.aprasymas}</p>${b.nuotraukos.length ? nuotraukos(b.nuotraukos) : ''}</section>
+        <p>${b.aprasymas}</p>${b.nuotraukos.length ? nuotraukos(b.nuotraukos, 'Gedimo nuotrauka') : ''}</section>
 
       ${galiNuomone && html`<section class="korta svarbu"><h2>Klientas prašo antros nuomonės</h2>
         ${b.antraNuomone!.rodytiSamata && pirma ? html`<h3>Kito tiekėjo diagnozė</h3><p>${pirma.diagnoze}</p>${eiluciuSarasas(pirma.eilutes)}`
@@ -249,7 +250,7 @@ export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
         : pakeitimoForma(g.eilutes, g.pabaigosData))}
 
       <section class="korta"><h2>Įrodymai</h2>
-        <h3>Prieš</h3>${nuotraukos(i.pries)}<h3>Po</h3>${nuotraukos(i.po)}
+        <h3>Prieš</h3>${nuotraukos(i.pries, 'Nuotrauka prieš remontą')}<h3>Po</h3>${nuotraukos(i.po, 'Nuotrauka po remonto')}
         ${vykdoma ? html`<form id="irodymai" novalidate>
           ${fotoLaukas('pries', 'Pridėti nuotraukų „prieš“')}
           ${fotoLaukas('po', 'Pridėti nuotraukų „po“')}

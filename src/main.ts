@@ -46,7 +46,8 @@ async function paleisti(): Promise<void> {
       saugykla = new AtmintiesSaugykla();
       laikina = true;
     }
-    await uzpildytiDemo(saugykla, new Date());
+    // Pilna saugykla neturi sustabdyti programos – esamas bylas vis tiek galima peržiūrėti.
+    await uzpildytiDemo(saugykla, new Date()).catch((e) => console.warn(e.message));
     vietine = new Paslauga(saugykla);
   }
   const p: Komandos = serveryje ?? vietine!;
@@ -56,11 +57,14 @@ async function paleisti(): Promise<void> {
   let piesiama = 0;
   let renkamasiFaila = false;
   let parodyta = '';
+  // Antras bakstelėjimas į tą pačią vietą pataikytų į mygtuką, atsiradusį po pirmojo.
+  let siuntimas = { laikas: -Infinity, x: 0, y: 0 };
   const ctx: Ctx = {
     p,
     serveris: serveryje,
     eiti: (h) => { location.hash = h; },
     perpiesti: (svarus) => piesti(false, svarus),
+    leistiKartoti: () => { siuntimas.laikas = -Infinity; },
     pranesti(t) {
       const el = document.getElementById('pranesimas')!;
       el.textContent = t;
@@ -131,11 +135,11 @@ async function paleisti(): Promise<void> {
     saknis.innerHTML = html`
       <header class="virsus">
         ${v.atgal ? html`<a class="atgal" href="${v.atgal}" aria-label="Atgal">‹</a>` : html`<a class="logo" href="#/" aria-label="Pradžia: kaip tai veikia">M</a>`}
-        <h1>${v.antraste}</h1>
+        <h1 tabindex="-1">${v.antraste}</h1>
         ${v.skirtukas !== 'pradzia' && html`<button type="button" class="atnaujinti" data-atnaujinti>Atnaujinti</button>`}
       </header>
-      <p class="prototipas">${serveryje ? 'Prototipas: serverio režimas (vietinis API).'
-        : `Prototipas: duomenys tik šioje naršyklėje${laikina ? ' ir dings uždarius (saugykla neprieinama)' : ''}.`} DEMO tiekėjai išgalvoti.</p>
+      <aside class="prototipas" aria-label="Apie prototipą">${serveryje ? 'Prototipas: serverio režimas (vietinis API).'
+        : `Prototipas: duomenys tik šioje naršyklėje${laikina ? ' ir dings uždarius (saugykla neprieinama)' : ''}.`} DEMO tiekėjai išgalvoti.</aside>
       <main>${v.turinys}
         ${hash === '#/klientas' && vietine ? html`<footer>
           <button class="nuoroda" id="kopija">Atsisiųsti savo duomenų kopiją (JSON)</button>
@@ -166,6 +170,8 @@ async function paleisti(): Promise<void> {
       localStorage.removeItem('mechanikas.tiekejas');
     });
     window.scrollTo(0, naujasPuslapis ? 0 : y);
+    // Perėjus į kitą vaizdą ekrano skaitytuvas perskaito antraštę, o klaviatūra tęsia nuo pradžios.
+    if (naujasPuslapis && perejimai) saknis.querySelector('h1')!.focus({ preventScroll: true });
     if (atnaujinimas) ctx.pranesti('Duomenys atnaujinti.');
     await ikeltiNuotraukas(main, p);
     main.dispatchEvent(new CustomEvent('nuotraukos-ikeltos'));
@@ -173,6 +179,15 @@ async function paleisti(): Promise<void> {
 
   saknis.addEventListener('click', (e) => {
     const el = e.target as HTMLElement;
+    if (e.detail && el.closest('form button:not([type=button])')) {
+      const greitai = e.timeStamp - siuntimas.laikas < 500
+        && Math.abs(e.clientX - siuntimas.x) < 30 && Math.abs(e.clientY - siuntimas.y) < 30;
+      if (greitai) {
+        e.preventDefault();
+        return;
+      }
+      siuntimas = { laikas: e.timeStamp, x: e.clientX, y: e.clientY };
+    } else siuntimas.laikas = -Infinity; // paliesta kas kita – toliau spaudžiama sąmoningai
     if (el instanceof HTMLInputElement && el.type === 'file') renkamasiFaila = true;
     if (el.closest('[data-atnaujinti]')) atnaujinti('ranka');
     // Paspaudus jau atidarytą skirtuką adresas nesikeičia, todėl perskaitoma čia.
@@ -183,6 +198,8 @@ async function paleisti(): Promise<void> {
       atnaujinti('ranka');
     }
   });
+  // Jei tarp paspaudimų kažkas įrašyta ar pasirinkta, tai nebe atsitiktinis antras bakstelėjimas.
+  saknis.addEventListener('input', () => { siuntimas.laikas = -Infinity; });
   const failasParinktas = () => { renkamasiFaila = false; };
   saknis.addEventListener('change', failasParinktas);
   saknis.addEventListener('cancel', failasParinktas, true);
@@ -192,6 +209,7 @@ async function paleisti(): Promise<void> {
   addEventListener('hashchange', () => {
     perejimai++;
     renkamasiFaila = false;
+    siuntimas.laikas = -Infinity;
     void piesti(true);
   });
   await piesti(true);

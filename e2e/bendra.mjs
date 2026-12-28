@@ -1,5 +1,7 @@
 // Bendra naršyklės testų dalis: build peržiūros serveris, telefono ekranas 360×640.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 
@@ -28,6 +30,17 @@ export async function paleisti(port, nustatymai = {}) {
       await serveris.close();
     },
   };
+}
+
+const AXE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+
+/** WCAG A ir AA patikra (kontrastas, etiketės, pavadinimai). Vykdoma per evaluate, todėl CSP neliečiama. */
+export async function prieinamumas(page, vieta) {
+  await page.evaluate(`if (!window.axe) { ${AXE} }`);
+  const radiniai = await page.evaluate(async () => (await window.axe.run(document, {
+    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice'] },
+  })).violations.map((v) => `${v.id}: ${v.help} → ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`));
+  assert.deepEqual(radiniai, [], `${vieta}: prieinamumo pažeidimai`);
 }
 
 export function padejejai(page, baze) {
