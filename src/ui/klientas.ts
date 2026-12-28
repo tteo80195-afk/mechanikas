@@ -29,6 +29,7 @@ export async function pradzia(ctx: Ctx): Promise<Vaizdas> {
     turinys: html`
       <a class="mygtukas pilnas" href="#/klientas/naujas">Aprašyti gedimą</a>
       ${bylos.length ? bylos.map(korta) : html`<p class="pastaba">Bylų dar nėra.</p>`}
+      <p class="pastaba"><a href="#/">Kaip tai veikia</a></p>
       <p class="pastaba"><a href="#/serveris">${ctx.serveris ? 'Serverio nustatymai ir raktai' : 'Vietinis serveris (bandymams)'}</a></p>`,
   };
 }

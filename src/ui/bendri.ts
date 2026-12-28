@@ -20,7 +20,7 @@ export interface Ctx {
 }
 
 export interface Vaizdas {
-  skirtukas: 'klientas' | 'lenta' | 'servisas';
+  skirtukas: 'pradzia' | 'klientas' | 'lenta' | 'servisas';
   antraste: string;
   atgal?: string;
   /** „Atgal“ grįžta ten, iš kur atėjota; atgal – tik jei istorijos nėra. */

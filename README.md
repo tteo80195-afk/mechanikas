@@ -22,7 +22,7 @@ cd mechanikas && npm install
 npm run dev
 ```
 
-Atidarykite rodomą adresą (paprastai <http://localhost:5173>).
+Atidarykite rodomą adresą (paprastai <http://localhost:5173>). Pradiniame puslapyje paaiškinta, kaip tai veikia.
 
 **Telefone** (tame pačiame Wi-Fi tinkle) – paleiskite taip ir atidarykite rodomą „Network“ adresą:
 

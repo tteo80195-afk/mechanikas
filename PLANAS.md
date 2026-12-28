@@ -88,7 +88,8 @@ Pirmame etape paruošiamos tik sąsajos ir aprašas `docs/INTEGRACIJOS.md`:
 - [x] Duomenų bazės schema (`server/schema.sql`) ir saugyklos sluoksnis (SQLite)
 - [x] API serviso programoms ir klientui, raktai, aprašas `docs/openapi.yaml`
 - [ ] Paskyros ir prisijungimas (reikia sprendimo)
-- [ ] Sąsajos prijungimas prie serverio (po paskyrų)
+- [x] Sąsajos prijungimas prie vietinio serverio su raktais (pasirenkamas režimas)
+- [ ] Sąsaja su tikromis paskyromis (po sprendimo)
 - [ ] Hostingas ir domenas (reikia paskyros)
 
 ### Etapas 3: integracijos

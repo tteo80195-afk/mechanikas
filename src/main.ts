@@ -11,6 +11,7 @@ import { REZIMAS, serveris } from './ui/serveris';
 import { islaikytiIvestis } from './ui/islaikymas';
 import { atsisiusti, ikeltiNuotraukas, type Ctx, type Vaizdas } from './ui/bendri';
 import { html } from './ui/html';
+import { apie } from './ui/apie';
 import { bylosVaizdas, naujas, pradzia } from './ui/klientas';
 import { suvestine } from './ui/suvestine';
 import { lenta, lentosByla, profilis, servisas, servisoByla } from './ui/tiekejas';
@@ -18,6 +19,7 @@ import { lenta, lentosByla, profilis, servisas, servisoByla } from './ui/tiekeja
 const DB = 'mechanikas';
 
 const MARSRUTAI: [RegExp, (ctx: Ctx, id: string) => Promise<Vaizdas>][] = [
+  [/^#\/$/, apie],
   [/^#\/klientas$/, pradzia],
   [/^#\/serveris$/, serveris],
   [/^#\/klientas\/naujas$/, naujas],
@@ -96,7 +98,7 @@ async function paleisti(): Promise<void> {
   async function piestiVaizda(naujasPuslapis: boolean, svarus: boolean, atnaujinimas?: 'auto' | 'ranka'): Promise<void> {
     const sitas = ++eiles;
     if (naujasPuslapis) ctx.isvalytiPranesima();
-    const hash = location.hash || '#/klientas';
+    const hash = location.hash || '#/';
     const rasta = MARSRUTAI.find(([r]) => r.test(hash));
     let v: Vaizdas;
     try {
@@ -128,9 +130,9 @@ async function paleisti(): Promise<void> {
       html`<a href="#/${id}" ${v.skirtukas === id ? html`aria-current="page"` : ''}>${t}</a>`;
     saknis.innerHTML = html`
       <header class="virsus">
-        ${v.atgal ? html`<a class="atgal" href="${v.atgal}" aria-label="Atgal">‹</a>` : html`<span class="logo" aria-hidden="true">M</span>`}
+        ${v.atgal ? html`<a class="atgal" href="${v.atgal}" aria-label="Atgal">‹</a>` : html`<a class="logo" href="#/" aria-label="Pradžia: kaip tai veikia">M</a>`}
         <h1>${v.antraste}</h1>
-        <button type="button" class="atnaujinti" data-atnaujinti>Atnaujinti</button>
+        ${v.skirtukas !== 'pradzia' && html`<button type="button" class="atnaujinti" data-atnaujinti>Atnaujinti</button>`}
       </header>
       <p class="prototipas">${serveryje ? 'Prototipas: serverio režimas (vietinis API).'
         : `Prototipas: duomenys tik šioje naršyklėje${laikina ? ' ir dings uždarius (saugykla neprieinama)' : ''}.`} DEMO tiekėjai išgalvoti.</p>
@@ -175,7 +177,7 @@ async function paleisti(): Promise<void> {
     if (el.closest('[data-atnaujinti]')) atnaujinti('ranka');
     // Paspaudus jau atidarytą skirtuką adresas nesikeičia, todėl perskaitoma čia.
     const skirtukas = el.closest<HTMLAnchorElement>('.apacia a');
-    if (skirtukas && skirtukas.hash === (location.hash || '#/klientas')) {
+    if (skirtukas && skirtukas.hash === (location.hash || '#/')) {
       e.preventDefault();
       window.scrollTo(0, 0);
       atnaujinti('ranka');

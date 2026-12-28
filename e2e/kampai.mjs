@@ -40,6 +40,20 @@ async function patvirtinti(id) {
 }
 
 try {
+  // Pradinis puslapis: abu keliai, patarimai, o teisiniai dalykai pažymėti „patikrinti“
+  await page.goto(t.baze);
+  await h.tekstas('Prieš atiduodant automobilį');
+  await h.patikrintiPloti('pradinis puslapis');
+  for (const sakinys of await page.locator('main p, main li').allInnerTexts()) {
+    if (/įstatym|privalo|teisinis įrodymas|instituci/i.test(sakinys)) assert.match(sakinys, /patikrinti/, sakinys);
+  }
+  await page.screenshot({ path: new URL('./ekranai/pradzia.png', import.meta.url).pathname, fullPage: true });
+  await page.getByRole('link', { name: 'Esu servisas ar meistras' }).click();
+  await h.tekstas('Darbų lenta');
+  await page.getByRole('link', { name: 'Pradžia: kaip tai veikia' }).click();
+  await page.getByRole('link', { name: 'Aprašyti gedimą' }).click();
+  await page.locator('[name=aprasymas]').waitFor();
+
   // Ilgas pavadinimas neužima viso ekrano; permatoma nuotrauka netampa juoda
   await h.eiti('#/klientas');
   const id = await naujaByla('A'.repeat(200), await h.foto('permatoma', true));

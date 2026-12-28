@@ -16,7 +16,10 @@ small { color: var(--blankus); font-size: .84rem; }
 .virsus { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; background: var(--tamsi); color: #fff; padding: 8px 12px; min-height: 52px; }
 .atnaujinti { margin-left: auto; flex: none; font: inherit; font-size: .8rem; font-weight: 600; color: #fff; background: transparent; border: 1px solid #7f93b3; border-radius: 8px; padding: 0 10px; min-height: 40px; cursor: pointer; }
 .atgal { color: #fff; font-size: 2rem; line-height: 1; text-decoration: none; padding: 0 12px 4px 4px; }
-.logo { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: #ffc83d; color: var(--tamsi); font-weight: 800; }
+.logo { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 8px; background: #ffc83d; color: var(--tamsi); font-weight: 800; text-decoration: none; }
+.didelis { font-size: 1.35rem; line-height: 1.25; }
+.zingsniai { margin: 6px 0; padding-left: 22px; }
+.zingsniai li { margin: 6px 0; }
 .prototipas { margin: 0; padding: 4px 12px; background: var(--demesys-fonas); color: var(--demesys); font-size: .75rem; }
 main { max-width: 640px; margin: 0 auto; padding: 12px 12px calc(84px + env(safe-area-inset-bottom)); }
 .apacia { position: fixed; bottom: 0; left: 0; right: 0; z-index: 2; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--korta); border-top: 1px solid var(--linija); padding-bottom: env(safe-area-inset-bottom); }
