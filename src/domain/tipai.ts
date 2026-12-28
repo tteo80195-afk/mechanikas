@@ -2,9 +2,10 @@
 
 export type Vaidmuo = 'autoservisas' | 'mobilus' | 'diagnostika' | 'pagalba' | 'dalys';
 
-export type Specializacija =
-  | 'variklis' | 'vaziuokle' | 'stabdziai' | 'elektra' | 'diagnostika'
-  | 'evakuacija' | 'padangos' | 'kebulas' | 'kita';
+export const SPECIALIZACIJOS = [
+  'variklis', 'vaziuokle', 'stabdziai', 'elektra', 'diagnostika', 'evakuacija', 'padangos', 'kebulas', 'kita',
+] as const;
+export type Specializacija = (typeof SPECIALIZACIJOS)[number];
 
 export interface Patikrinimas {
   data: string;

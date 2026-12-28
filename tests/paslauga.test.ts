@@ -34,8 +34,10 @@ describe('paslauga ir saugykla', () => {
     const [uzklausa] = await p.bylos();
     let b = await p.pateiktiSamata(uzklausa!.id, 'demo-servisas', samata());
     b = await p.patvirtintiSamata(b.id, b.samatos[0]!.id, 8500);
+    await expect(p.irasytiIrodymus(b.id, 'demo-servisas', { pries: ['nera'], po: [], daliuNumeriai: {} })).rejects.toThrow(/nerasta/);
+    const foto = await p.nuotrauka('data:image/png;base64,AAAA');
     b = await p.irasytiIrodymus(b.id, 'demo-servisas', {
-      pries: ['a'], po: ['b'], rida: 1, senosDalys: 'netaikoma', daliuNumeriai: { d: 'nėra' },
+      pries: [foto], po: [foto], rida: 1, senosDalys: 'netaikoma', daliuNumeriai: { d: 'nėra' },
     });
     b = await p.uzbaigti(b.id, 'demo-servisas', {
       galutineSumaCt: 8500, garantija: { dalimsMen: 0, darbuiMen: 0, salygos: '' },

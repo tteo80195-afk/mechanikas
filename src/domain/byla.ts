@@ -1,6 +1,7 @@
 import { galiTeiktiSamata, matoLentoje, MIESTAI } from './atranka';
 import { arData, naujasId, patikrintiToną, reikia, vietineData } from './pagalbines';
 import { eurai, skirtumoTekstas, suma } from './pinigai';
+import { SPECIALIZACIJOS } from './tipai';
 import type {
   Automobilis, Byla, DaliesPasiulymas, Eilute, Garantija, Irodymai, SenosDalys, Specializacija, Tiekejas, ZurnaloIrasas,
 } from './tipai';
@@ -31,7 +32,8 @@ export function sukurtiByla(n: NaujaByla, dabar: Date, demo = false): Byla {
   reikia(n.klientas.vardas.trim(), 'Įrašykite vardą.');
   reikia(n.automobilis.valstybinisNr.trim(), 'Įrašykite valstybinį numerį.');
   reikia(n.automobilis.marke.trim() && n.automobilis.modelis.trim(), 'Įrašykite automobilio markę ir modelį.');
-  reikia(MIESTAI[n.miestas], 'Pasirinkite miestą.');
+  reikia(Object.hasOwn(MIESTAI, n.miestas), 'Pasirinkite miestą.');
+  reikia(SPECIALIZACIJOS.includes(n.specializacija), 'Pasirinkite sritį.');
   reikia(n.aprasymas.trim(), 'Aprašykite gedimą.');
   const vin = n.automobilis.vin?.trim().toUpperCase() || undefined;
   reikia(!vin || /^[A-HJ-NPR-Z0-9]{17}$/.test(vin), 'VIN turi būti 17 simbolių (be raidžių I, O, Q) arba palikite tuščią.');
@@ -87,6 +89,7 @@ export function pateiktiSamata(byla: Byla, t: Tiekejas, s: NaujaSamata, dabar: D
   reikia(galiTeiktiSamata(t.vaidmuo), 'Dalių tiekėjas sąmatų neteikia – jis siūlo dalis.');
   reikia(matoLentoje(byla, t), 'Užklausa ne jūsų specializacijos arba per toli.');
   reikia(s.diagnoze.trim(), 'Įrašykite diagnozę.');
+  patikrintiToną(s.diagnoze);
   tikrintiEilutes(s.eilutes);
   const siandien = vietineData(dabar);
   reikia(arData(s.galiojaIki) && s.galiojaIki >= siandien, 'Sąmatos galiojimo data negali būti praeityje.');
@@ -96,6 +99,8 @@ export function pateiktiSamata(byla: Byla, t: Tiekejas, s: NaujaSamata, dabar: D
   buvo.forEach((x) => (x.busena = 'pakeista'));
   const samata = { ...structuredClone(s), id: naujasId(), tiekejasId: t.id, sukurta: dabar.toISOString(), busena: 'aktyvi' as const };
   b.samatos.push(samata);
+  // Jei klientas prašė antros nuomonės dėl pakeistos versijos, rodoma nauja.
+  if (buvo.some((x) => x.id === b.antraNuomone?.samataId)) b.antraNuomone!.samataId = samata.id;
   irasas(b, dabar, 'tiekejas', `${t.pavadinimas}: ${buvo.length ? 'atnaujinta' : 'pateikta'} sąmata ${eurai(suma(s.eilutes))}.`);
   return b;
 }
@@ -355,6 +360,7 @@ export function pasiulytiDali(
   reikia(t.vaidmuo === 'dalys', 'Dalis siūlo dalių tiekėjai.');
   reikia(matoLentoje(byla, t), 'Užklausa ne jūsų specializacijos, per toli arba jau uždaryta.');
   reikia(p.pavadinimas.trim(), 'Įrašykite dalies pavadinimą.');
+  reikia(['originali', 'analogas', 'naudota'].includes(p.daliesTipas), 'Nurodykite dalies tipą.');
   reikia(Number.isSafeInteger(p.kainaCt) && p.kainaCt >= 0, 'Neteisinga kaina.');
   const b = kopija(byla);
   b.daliuPasiulymai.push({ ...p, id: naujasId(), tiekejasId: t.id, laikas: dabar.toISOString() });

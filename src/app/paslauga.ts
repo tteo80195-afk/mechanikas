@@ -48,7 +48,13 @@ export class Paslauga {
     return id;
   }
 
+  /** Įrodymu gali būti tik realiai įkelta nuotrauka. */
+  private async yraNuotraukos(ids: string[]): Promise<void> {
+    for (const id of ids) reikia(await this.s.nuotrauka(id), 'Nuotrauka nerasta.');
+  }
+
   async sukurtiByla(n: byla.NaujaByla): Promise<Byla> {
+    await this.yraNuotraukos(n.nuotraukos);
     return this.s.issaugotiByla(byla.sukurtiByla(n, this.laikrodis()));
   }
 
@@ -63,13 +69,15 @@ export class Paslauga {
   patvirtintiSamata(bylaId: string, samataId: string, matytaSumaCt: number) {
     return this.keisti(bylaId, (b, d) => byla.patvirtintiSamata(b, samataId, matytaSumaCt, d));
   }
-  siulytiPakeitima(bylaId: string, tiekejasId: string, p: byla.NaujasPakeitimas) {
+  async siulytiPakeitima(bylaId: string, tiekejasId: string, p: byla.NaujasPakeitimas) {
+    await this.yraNuotraukos(p.nuotraukos);
     return this.keisti(bylaId, (b, d) => byla.siulytiPakeitima(b, tiekejasId, p, d));
   }
   atsakytiIPakeitima(bylaId: string, pakeitimasId: string, taip: boolean, matytaSumaCt: number) {
     return this.keisti(bylaId, (b, d) => byla.atsakytiIPakeitima(b, pakeitimasId, taip, matytaSumaCt, d));
   }
-  irasytiIrodymus(bylaId: string, tiekejasId: string, i: byla.NaujiIrodymai) {
+  async irasytiIrodymus(bylaId: string, tiekejasId: string, i: byla.NaujiIrodymai) {
+    await this.yraNuotraukos([...i.pries, ...i.po]);
     return this.keisti(bylaId, (b, d) => byla.irasytiIrodymus(b, tiekejasId, i, d));
   }
   uzbaigti(bylaId: string, tiekejasId: string, u: Parameters<typeof byla.uzbaigti>[2]) {

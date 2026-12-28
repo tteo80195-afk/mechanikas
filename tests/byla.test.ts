@@ -81,6 +81,12 @@ describe('faktai, komentarai, antra nuomonė', () => {
     expect(atsakyti(b, 't1', 'Laukėme dalies.', DABAR).atsiliepimas?.atsakymas?.tekstas).toBe('Laukėme dalies.');
     expect(() => atsakyti(b, 't2', 'x', DABAR)).toThrow();
   });
+  it('pakeitus sąmatą, antros nuomonės prašymas rodo naują versiją', () => {
+    let b = suSamata();
+    b = prasytiAntrosNuomones(b, b.samatos[0]!.id, true, DABAR);
+    b = pateiktiSamata(b, tiekejas(), samata(), DABAR);
+    expect(b.antraNuomone!.samataId).toBe(b.samatos[1]!.id);
+  });
   it('antrą nuomonę teikia tik kitas tiekėjas', () => {
     const b = suSamata();
     const s = prasytiAntrosNuomones(b, b.samatos[0]!.id, false, DABAR);
