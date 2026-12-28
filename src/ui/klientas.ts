@@ -3,7 +3,7 @@ import { galiojanti, normalizuotiNr, vertintiPakeitima } from '../domain/byla';
 import { DalykineKlaida, vietineData } from '../domain/pagalbines';
 import { eurai, skaitytiX100, skirtumoTekstas, suma } from '../domain/pinigai';
 import type { Byla, Pakeitimas, Samata, Specializacija, Tiekejas } from '../domain/tipai';
-import { ics } from '../integrations/ics';
+import { bylosIvykiai, ics } from '../integrations/ics';
 import {
   atsisiusti, busena, data, eiluciuSarasas, faktaiTrumpai, forma, laikas, nuotraukos, SENOS_DALYS, SPEC,
   sumuJuosta, tekstas, tiekejoVardas, zurnalas, type Ctx, type Vaizdas,
@@ -200,7 +200,7 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
         <span class="suma">${eurai(x.uzbaigimas!.galutineSumaCt)}</span></li>`)}</ul></section>`}
 
       <a class="mygtukas pilnas" href="#/spausdinti/${b.id}">Įrodymų suvestinė ginčui</a>
-      ${(b.busena === 'vykdoma' || u) && html`<button class="mygtukas pilnas antrinis" id="kalendorius">Įtraukti į kalendorių (.ics)</button>`}
+      ${bylosIvykiai(b).length > 0 && html`<button class="mygtukas pilnas antrinis" id="kalendorius">Įtraukti į kalendorių (.ics)</button>`}
       ${b.busena === 'atvira' && html`<form id="atsaukti"><button class="nuoroda">Atšaukti užklausą</button></form>`}
       <details class="korta"><summary>Bylos žurnalas</summary>${zurnalas(b)}</details>`,
 

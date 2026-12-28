@@ -227,6 +227,13 @@ try {
   await page.reload();
   await mygtukas('Spausdinti / išsaugoti PDF').waitFor();
 
+  // Duomenų ištrynimas
+  await eiti('#/klientas');
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#isvalyti').click();
+  await page.getByText('Bandomasis').first().waitFor({ state: 'detached' });
+  await tekstas('DEMO užklausa');
+
   assert.deepEqual(klaidos, []);
   console.log(`Gerai: visas srautas 1–8 praėjo 360×640 ekrane, ${nr} ekrano kopijos – e2e/ekranai/`);
 } catch (e) {
