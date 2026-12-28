@@ -60,7 +60,7 @@ export function bylosIvykiai(b: Byla): Ivykis[] {
   if (u) {
     const nuo = vietineData(new Date(u.laikas));
     for (const [kas, men] of [['dalims', u.garantija.dalimsMen], ['darbui', u.garantija.darbuiMen]] as const) {
-      if (!men) continue;
+      if (!men || men > 120) continue; // anksčiau įrašytos nesąmoningos reikšmės praleidžiamos
       const d = pridetiMenesius(nuo, men);
       rez.push({
         uid: `${b.id}-garantija-${kas}`, nuo: d, iki: d,

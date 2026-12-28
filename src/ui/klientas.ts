@@ -1,5 +1,5 @@
 import { MIESTAI } from '../domain/atranka';
-import { galiojanti, normalizuotiNr, vertintiPakeitima } from '../domain/byla';
+import { galiojanti, normalizuotiNr, sukurtiByla, vertintiPakeitima } from '../domain/byla';
 import { DalykineKlaida, vietineData } from '../domain/pagalbines';
 import { eurai, skaitytiX100, skirtumoTekstas, suma } from '../domain/pinigai';
 import type { Byla, Pakeitimas, Samata, Specializacija, Tiekejas } from '../domain/tipai';
@@ -8,7 +8,7 @@ import {
   atsisiusti, busena, data, eiluciuSarasas, faktaiTrumpai, forma, laikas, nuotraukos, SENOS_DALYS, SPEC,
   sumuJuosta, tekstas, tiekejoVardas, zurnalas, type Ctx, type Vaizdas,
 } from './bendri';
-import { fotoLaukas, irasytiNuotraukas } from './formos';
+import { fotoLaukas, fotoVietos, irasytiNuotraukas } from './formos';
 import { html, type Html } from './html';
 
 function korta(b: Byla): Html {
@@ -42,13 +42,13 @@ export async function naujas(ctx: Ctx): Promise<Vaizdas> {
       <label>Sritis<select name="specializacija">${Object.entries(SPEC).map(([v, t]) =>
         html`<option value="${v}" ${v === 'kita' ? 'selected' : ''}>${t}</option>`)}</select></label>
       ${fotoLaukas('foto', 'Nuotraukos (nebūtina)')}
-      <label>Valstybinis numeris<input name="nr" autocapitalize="characters"></label>
-      <div class="du"><label>Markė<input name="marke"></label><label>Modelis<input name="modelis"></label></div>
+      <label>Valstybinis numeris<input name="nr" autocapitalize="characters" maxlength="12"></label>
+      <div class="du"><label>Markė<input name="marke" maxlength="40"></label><label>Modelis<input name="modelis" maxlength="60"></label></div>
       <div class="du"><label>Metai<input name="metai" inputmode="numeric" maxlength="4"></label>
         <label>VIN (nebūtina)<input name="vin" maxlength="17" autocapitalize="characters"></label></div>
       <label>Miestas<select name="miestas"><option value="">— pasirinkite —</option>${Object.keys(MIESTAI).map((m) => html`<option>${m}</option>`)}</select></label>
-      <label>Jūsų vardas<input name="vardas" autocomplete="given-name"></label>
-      <label>Telefonas (nebūtina)<input name="telefonas" type="tel" autocomplete="tel"></label>
+      <label>Jūsų vardas<input name="vardas" autocomplete="given-name" maxlength="60"></label>
+      <label>Telefonas (nebūtina)<input name="telefonas" type="tel" autocomplete="tel" maxlength="20"></label>
       <p class="pastaba">Tiekėjas vardą, telefoną ir valstybinį numerį pamato tik tada, kai patvirtinate jo sąmatą.</p>
       <button class="mygtukas pilnas">Siųsti užklausą</button>
     </form>`,
@@ -69,6 +69,7 @@ export async function naujas(ctx: Ctx): Promise<Vaizdas> {
           specializacija: tekstas(d, 'specializacija') as Specializacija,
           aprasymas: tekstas(d, 'aprasymas'),
         };
+        sukurtiByla({ ...n, nuotraukos: fotoVietos(f, 'foto') }, new Date()); // patikra prieš įrašant nuotraukas
         const b = await ctx.p.sukurtiByla({ ...n, nuotraukos: await irasytiNuotraukas(ctx.p, f, 'foto') });
         ctx.eiti(`#/klientas/byla/${b.id}`);
       });
@@ -236,6 +237,7 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
         await ctx.perpiesti();
       });
       forma(ctx, el, '#atsaukti', async () => {
+        if (!confirm('Atšaukti užklausą? Atkurti jos nebus galima.')) return;
         await ctx.p.atsaukti(b.id);
         await ctx.perpiesti();
       });

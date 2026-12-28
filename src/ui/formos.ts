@@ -21,17 +21,27 @@ async function sumazinti(failas: File): Promise<string> {
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * k);
   c.height = Math.round(bmp.height * k);
-  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff'; // kitaip permatomas fonas JPEG faile tampa juodas
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(bmp, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.75);
 }
 
 export async function irasytiNuotraukas(p: Paslauga, f: HTMLFormElement, vardas: string): Promise<string[]> {
   const failai = Array.from(f.querySelector<HTMLInputElement>(`input[name="${vardas}"]`)?.files ?? []);
   if (failai.length > 8) throw new DalykineKlaida('Vienu kartu – ne daugiau kaip 8 nuotraukos.');
+  // Pirma perskaitomos visos – sugedęs failas nepalieka saugykloje pusės rinkinio.
+  const sumazintos: string[] = [];
+  for (const failas of failai) sumazintos.push(await sumazinti(failas));
   const ids: string[] = [];
-  for (const failas of failai) ids.push(await p.nuotrauka(await sumazinti(failas)));
+  for (const url of sumazintos) ids.push(await p.nuotrauka(url));
   return ids;
 }
+
+/** Laikini ID formos patikrai prieš įrašant nuotraukas. */
+export const fotoVietos = (f: HTMLFormElement, vardas: string): string[] =>
+  Array.from(f.querySelector<HTMLInputElement>(`input[name="${vardas}"]`)?.files ?? [], (_, n) => `laikina-${n}`);
 
 /* ---------- Sąmatos eilutės ---------- */
 
@@ -87,15 +97,20 @@ export function skaitytiEilutes(f: HTMLElement, griezta = true): Eilute[] {
     .filter((e): e is Eilute => e !== null);
 }
 
-export function susietiRedaktoriu(f: HTMLElement, pasikeite: (eilutes: Eilute[]) => void = () => {}): void {
+/** pasikeite gauna null, kol bent vienos eilutės skaičiai neperskaitomi. */
+export function susietiRedaktoriu(f: HTMLElement, pasikeite: (eilutes: Eilute[] | null) => void = () => {}): void {
   const red = f.querySelector<HTMLElement>('.redaktorius');
   if (!red) return;
   const atnaujinti = () => {
     const e = skaitytiEilutes(red, false);
-    red.querySelector('[data-viso]')!.textContent = eurai(suma(e));
-    pasikeite(e);
+    const visos = e.length === red.querySelectorAll('fieldset.eilute').length;
+    red.querySelector('[data-viso]')!.textContent = visos ? eurai(suma(e)) : '—';
+    pasikeite(visos ? e : null);
   };
-  f.addEventListener('input', atnaujinti);
+  f.addEventListener('input', (ev) => {
+    if (red.contains(ev.target as Node)) f.dataset.liesta = '1';
+    atnaujinti();
+  });
   red.addEventListener('click', (ev) => {
     const t = ev.target as HTMLElement;
     const rusis = t.dataset.prideti as Eilute['rusis'] | undefined;
@@ -103,9 +118,11 @@ export function susietiRedaktoriu(f: HTMLElement, pasikeite: (eilutes: Eilute[])
       const kont = red.querySelector('[data-eilutes]')!;
       kont.insertAdjacentHTML('beforeend', eilutesLaukai({ id: naujasId(), rusis }).s);
       kont.lastElementChild!.querySelector('input')!.focus();
+      f.dataset.liesta = '1';
       atnaujinti();
     } else if (t.hasAttribute('data-salinti')) {
       t.closest('fieldset')!.remove();
+      f.dataset.liesta = '1';
       atnaujinti();
     }
   });

@@ -5,6 +5,7 @@ import {
   pateiktiNuomone, pateiktiSamata, prasytiAntrosNuomones, siulytiPakeitima, trukstaIrodymu, uzbaigti,
 } from '../src/domain/byla';
 import { faktai } from '../src/domain/faktai';
+import { ics } from '../src/integrations/ics';
 import { DABAR, dalis, darbas, naujaByla, patvirtinta, samata, suIrodymais, suSamata, tiekejas } from './pagalba';
 
 const GARANTIJA = { dalimsMen: 6, darbuiMen: 3, salygos: '' };
@@ -132,6 +133,30 @@ describe('ribos', () => {
     expect(() => uzbaigti(suIrodymais(), 't1', { galutineSumaCt: 1, garantija: { ...GARANTIJA, dalimsMen: 4_000_000 } }, DABAR)).toThrow(/Garantij/);
     expect(() => nurodytiSumoketaSuma(baigti(), 2 ** 53 - 1, DABAR)).toThrow(/suma/);
     expect(() => irasytiIrodymus(patvirtinta(), 't1', { pries: [], po: [], rida: 1e12, daliuNumeriai: {} }, DABAR)).toThrow(/rida/);
+  });
+});
+
+describe('sąsajos peržiūros radiniai', () => {
+  it('neužbaigia, jei servisas matė seną patvirtintą sumą', () => {
+    expect(() => uzbaigti(suIrodymais(), 't1', { galutineSumaCt: 9000, matytaPatvirtintaCt: 9000, garantija: GARANTIJA }, DABAR))
+      .toThrow(/pasikeitė/);
+  });
+  it('„netaikoma“ netinka, kai byloje keičiamos dalys', () => {
+    const b = irasytiIrodymus(suIrodymais(), 't1', { pries: [], po: [], senosDalys: 'netaikoma', daliuNumeriai: {} }, DABAR);
+    expect(trukstaIrodymu(b).join()).toContain('netaikoma');
+  });
+  it('vien paankstinta data nevadinama atpiginimu', () => {
+    const b = siulytiPakeitima(patvirtinta(), 't1', {
+      priezastis: '', eilutes: [dalis(), darbas()], pabaigosData: '2026-01-14', nuotraukos: [],
+    }, DABAR);
+    expect(b.zurnalas.at(-1)!.tekstas).toMatch(/Paankstinta/);
+    expect(b.zurnalas.at(-1)!.tekstas).not.toMatch(/Atpiginta/);
+  });
+  it('anksčiau įrašyta nesąmoninga garantija nenulaužia kalendoriaus', () => {
+    const b = baigti();
+    b.uzbaigimas!.garantija.dalimsMen = 9_999_999;
+    expect(() => ics([b], DABAR)).not.toThrow();
+    expect(ics([b], DABAR).match(/BEGIN:VEVENT/g)).toHaveLength(1);
   });
 });
 

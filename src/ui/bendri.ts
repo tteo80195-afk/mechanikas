@@ -1,8 +1,8 @@
 import type { Paslauga } from '../app/paslauga';
 import { arPatikrinta } from '../domain/atranka';
-import { galiojanti } from '../domain/byla';
+import { arGalioja, galiojanti } from '../domain/byla';
 import type { Faktai } from '../domain/faktai';
-import { DalykineKlaida, vietineData } from '../domain/pagalbines';
+import { DalykineKlaida, PasenesVaizdas, vietineData } from '../domain/pagalbines';
 import { eilutesSuma, eurai, skaicius, skirtumoTekstas, suma } from '../domain/pinigai';
 import type { Byla, DaliesTipas, Eilute, Specializacija, Tiekejas, Vaidmuo } from '../domain/tipai';
 import { html, type Html } from './html';
@@ -10,7 +10,8 @@ import { html, type Html } from './html';
 export interface Ctx {
   p: Paslauga;
   eiti(hash: string): void;
-  perpiesti(): Promise<void>;
+  /** svarus – nepalikti formose įvestų duomenų (pvz., pakeitus tiekėją). */
+  perpiesti(svarus?: boolean): Promise<void>;
   pranesti(tekstas: string): void;
   isvalytiPranesima(): void;
 }
@@ -19,6 +20,8 @@ export interface Vaizdas {
   skirtukas: 'klientas' | 'lenta' | 'servisas';
   antraste: string;
   atgal?: string;
+  /** „Atgal“ grįžta ten, iš kur atėjota; atgal – tik jei istorijos nėra. */
+  atgalIstorija?: boolean;
   turinys: Html;
   susieti?(el: HTMLElement): void;
 }
@@ -43,8 +46,12 @@ export const laikas = (t: string) =>
 
 export function busena(b: Byla): Html {
   if (b.pakeitimai.some((p) => p.busena === 'laukia')) return html`<span class="zyma demesys">Laukia kliento patvirtinimo</span>`;
+  const aktyvios = b.samatos.filter((s) => s.busena === 'aktyvi');
+  if (b.busena === 'atvira' && aktyvios.length && !aktyvios.some((s) => arGalioja(s, new Date()))) {
+    return html`<span class="zyma demesys">Sąmata nebegalioja</span>`;
+  }
   const t = {
-    atvira: b.samatos.some((s) => s.busena === 'aktyvi') ? 'Yra sąmata' : 'Laukia sąmatos',
+    atvira: aktyvios.length ? 'Yra sąmata' : 'Laukia sąmatos',
     vykdoma: 'Vykdoma', uzbaigta: 'Užbaigta', atsaukta: 'Atšaukta',
   }[b.busena];
   return html`<span class="zyma ${b.busena}">${t}</span>`;
@@ -131,7 +138,13 @@ export async function vykdyti(ctx: Ctx, el: HTMLElement, veiksmas: () => Promise
   try {
     await veiksmas();
   } catch (e) {
-    if (!(e instanceof DalykineKlaida || (e instanceof Error && e.constructor.name === 'VersijosKonfliktas'))) console.error(e);
+    delete el.dataset.issiusta;
+    if (e instanceof PasenesVaizdas && el.isConnected) {
+      await ctx.perpiesti();
+      ctx.pranesti(e.message);
+      return;
+    }
+    if (!(e instanceof DalykineKlaida)) console.error(e);
     klaida.textContent = e instanceof Error ? e.message : String(e);
     klaida.scrollIntoView({ block: 'nearest' });
     // Jei vartotojas jau perėjo kitur, senos formos klaidos nerodome.
@@ -150,6 +163,7 @@ export function forma(
       ev.preventDefault();
       const mygtukas = (ev.submitter as HTMLButtonElement | null)?.value ?? '';
       const d = new FormData(f);
+      f.dataset.issiusta = '1';
       void vykdyti(ctx, f, () => veiksmas(d, f, mygtukas));
     }));
 }

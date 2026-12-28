@@ -1,5 +1,5 @@
 import { atstumasKm, galiTeiktiSamata, matoLentoje, MIESTAI } from '../domain/atranka';
-import { galiojanti, trukstaIrodymu, vertintiPakeitima } from '../domain/byla';
+import { arGalioja, galiojanti, irasytiIrodymus, siulytiPakeitima, trukstaIrodymu, vertintiPakeitima } from '../domain/byla';
 import { DalykineKlaida, vietineData } from '../domain/pagalbines';
 import { eurai, skaitytiX100, skirtumoTekstas, suma } from '../domain/pinigai';
 import type { Byla, DaliesTipas, Eilute, SenosDalys, Specializacija, Tiekejas, Vaidmuo } from '../domain/tipai';
@@ -9,7 +9,7 @@ import {
   atsisiusti, busena, DALIES_TIPAS, data, eiluciuSarasas, faktaiTrumpai, forma, laikas, nuotraukos, SENOS_DALYS, SPEC,
   sumuJuosta, tekstas, tiekejoVardas, VAIDMUO, type Ctx, type Vaizdas,
 } from './bendri';
-import { eiluciuRedaktorius, fotoLaukas, irasytiNuotraukas, skaitytiEilutes, susietiRedaktoriu } from './formos';
+import { eiluciuRedaktorius, fotoLaukas, fotoVietos, irasytiNuotraukas, skaitytiEilutes, susietiRedaktoriu } from './formos';
 import { html, type Html } from './html';
 
 const RAKTAS = 'mechanikas.tiekejas';
@@ -30,7 +30,7 @@ function susietiParinkikli(ctx: Ctx, el: HTMLElement): void {
   el.querySelector<HTMLSelectElement>('[data-tiekejas]')?.addEventListener('change', (e) => {
     localStorage.setItem(RAKTAS, (e.target as HTMLSelectElement).value);
     ctx.isvalytiPranesima();
-    void ctx.perpiesti();
+    void ctx.perpiesti(true);
   });
 }
 
@@ -48,7 +48,8 @@ export async function lenta(ctx: Ctx): Promise<Vaizdas> {
         <small>${SPEC[b.specializacija]} · ${b.miestas} · ${b.miestas === t.miestas ? 'jūsų mieste' : `apie ${Math.round(atstumasKm(b.miestas, t.miestas))} km`}</small>
         <p class="trumpai">${b.aprasymas}</p>
         ${b.antraNuomone ? html`<span class="zyma demesys">Prašo antros nuomonės</span>` : ''}
-        ${b.samatos.some((s) => s.tiekejasId === t.id && s.busena === 'aktyvi') ? html`<span class="zyma vykdoma">Jūsų sąmata pateikta</span>` : ''}
+        ${b.samatos.filter((s) => s.tiekejasId === t.id && s.busena === 'aktyvi').map((s) => arGalioja(s, new Date())
+          ? html`<span class="zyma vykdoma">Jūsų sąmata pateikta</span>` : html`<span class="zyma demesys">Jūsų sąmata nebegalioja</span>`)}
       </a>`) : html`<p class="pastaba">Pagal jūsų specializaciją ir atstumą atvirų užklausų nėra.</p>`}`,
     susieti: (el) => susietiParinkikli(ctx, el),
   };
@@ -71,6 +72,8 @@ export async function lentosByla(ctx: Ctx, id: string): Promise<Vaizdas> {
   const manoNuomone = b.nuomones.find((n) => n.tiekejasId === t.id && n.samataId === b.antraNuomone?.samataId);
   const siandien = vietineData(new Date());
   const poSavaites = vietineData(new Date(Date.now() + 7 * 864e5));
+  const pasibaigusi = mano && !arGalioja(mano, new Date());
+  const manoDalys = b.daliuPasiulymai.filter((d) => d.tiekejasId === t.id);
 
   return {
     ...pagrindas,
@@ -89,14 +92,18 @@ export async function lentosByla(ctx: Ctx, id: string): Promise<Vaizdas> {
           <label>Pavadinimas<input name="pavadinimas"></label>
           <label>Dalies tipas<select name="tipas"><option value="">— pasirinkite —</option>${Object.entries(DALIES_TIPAS).map(([v, x]) => html`<option value="${v}">${x}</option>`)}</select></label>
           <div class="du"><label>Kaina, €<input name="kaina" inputmode="decimal"></label><label>Dalies numeris<input name="numeris"></label></div>
-          <button class="mygtukas pilnas">Siūlyti</button></form>`
+          <button class="mygtukas pilnas">Siūlyti</button></form>
+          ${manoDalys.length > 0 && html`<section class="korta"><h2>Jūsų pasiūlymai</h2><ul class="eilutes">${manoDalys.map((d) => html`<li>
+            <div><strong>${d.pavadinimas}</strong><small>${DALIES_TIPAS[d.daliesTipas]}${d.daliesNumeris ? ` · nr. ${d.daliesNumeris}` : ''}</small></div>
+            <span class="suma">${eurai(d.kainaCt)}</span></li>`)}</ul></section>`}`
       : html`<form id="samata" class="korta" novalidate><h2>${mano ? 'Keisti sąmatą' : 'Pateikti sąmatą'}</h2>
           ${mano && html`<p class="pastaba">Jūsų sąmata ${eurai(suma(mano.eilutes))} pateikta ${laikas(mano.sukurta)}. Pakeitus ją, klientas matys naują.</p>`}
+          ${pasibaigusi && html`<p class="klaida">Jūsų sąmata nebegalioja: klientas jos patvirtinti nebegali. Įrašykite naujas datas ir atnaujinkite.</p>`}
           <label>Diagnozė<textarea name="diagnoze" rows="3">${mano?.diagnoze}</textarea></label>
           ${eiluciuRedaktorius(mano?.eilutes)}
           <p class="pastaba">Nurodykite galutines kainas su visais mokesčiais.</p>
-          <label>Sąmata galioja iki<input type="date" name="galioja" min="${siandien}" value="${mano?.galiojaIki ?? poSavaites}"></label>
-          <label>Žadu baigti iki<input type="date" name="pabaiga" min="${siandien}" value="${mano?.pabaigosData}"></label>
+          <label>Sąmata galioja iki<input type="date" name="galioja" min="${siandien}" value="${mano && mano.galiojaIki >= siandien ? mano.galiojaIki : poSavaites}"></label>
+          <label>Žadu baigti iki<input type="date" name="pabaiga" min="${siandien}" value="${mano && mano.pabaigosData >= siandien ? mano.pabaigosData : ''}"></label>
           <button class="mygtukas pilnas">${mano ? 'Atnaujinti sąmatą' : 'Pateikti sąmatą'}</button></form>`}`,
 
     susieti(el) {
@@ -216,6 +223,7 @@ export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
   const u = b.uzbaigimas;
   const vykdoma = b.busena === 'vykdoma';
   const laukia = b.pakeitimai.find((p) => p.busena === 'laukia');
+  const atsakytas = [...b.pakeitimai].reverse().find((p) => p.busena === 'patvirtinta' || p.busena === 'atmesta');
   const truksta = trukstaIrodymu(b);
 
   return {
@@ -225,6 +233,10 @@ export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
       <p>Klientas: <b>${b.klientas.vardas}</b>${b.klientas.telefonas && html` · <a href="tel:${b.klientas.telefonas}">${b.klientas.telefonas}</a>`}</p>
       ${sumuJuosta(b)}
       <section class="korta"><h2>Patvirtinti darbai</h2>${eiluciuSarasas(g.eilutes, i.daliuNumeriai)}<p class="pastaba">Baigti iki ${g.pabaigosData}</p></section>
+
+      ${vykdoma && !laukia && atsakytas && html`<p class="korta${atsakytas.busena === 'atmesta' ? ' svarbu' : ''}">${atsakytas.busena === 'atmesta'
+        ? `Klientas nesutiko su paskutiniu pakeitimu (${skirtumoTekstas(atsakytas.naujaSumaCt - atsakytas.ankstesneSumaCt)}). Lieka patvirtinta ${eurai(g.sumaCt)} – nepatvirtintų darbų nedarykite.`
+        : `Klientas patvirtino paskutinį pakeitimą: ${eurai(atsakytas.naujaSumaCt)}.`}</p>`}
 
       ${vykdoma && (laukia
         ? html`<p class="korta svarbu">Laukiama, kol klientas atsakys į pakeitimą (${skirtumoTekstas(laukia.naujaSumaCt - laukia.ankstesneSumaCt)}). Kol nepatvirtinta, papildomų darbų nedarykite.</p>`
@@ -268,7 +280,11 @@ export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
     susieti(el) {
       const pf = el.querySelector<HTMLFormElement>('#pakeitimas');
       if (pf) {
-        const rodyti = (eilutes: Eilute[]) => {
+        const rodyti = (eilutes: Eilute[] | null) => {
+          if (!eilutes) {
+            pf.querySelector('#vertinimas')!.textContent = 'Patikrinkite skaičius eilutėse (pvz., 1200,50) – kol jie neįrašyti, skirtumas neskaičiuojamas.';
+            return;
+          }
           const pabaiga = pf.querySelector<HTMLInputElement>('[name=pabaiga]')!.value;
           const v = vertintiPakeitima(g.eilutes, eilutes, g.pabaigosData, pabaiga);
           const viso = suma(eilutes);
@@ -283,6 +299,7 @@ export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
         const n = {
           priezastis: tekstas(d, 'priezastis'), eilutes: skaitytiEilutes(f), pabaigosData: tekstas(d, 'pabaiga'),
         };
+        siulytiPakeitima(b, t.id, { ...n, nuotraukos: fotoVietos(f, 'foto') }, new Date()); // patikra prieš įrašant nuotraukas
         await ctx.p.siulytiPakeitima(b.id, t.id, { ...n, nuotraukos: await irasytiNuotraukas(ctx.p, f, 'foto') });
         await ctx.perpiesti();
         window.scrollTo(0, 0);
@@ -290,12 +307,14 @@ export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
       forma(ctx, el, '#irodymai', async (d, f) => {
         const ridaT = tekstas(d, 'rida').replace(/\s/g, '');
         if (ridaT && !/^\d{1,7}$/.test(ridaT)) throw new DalykineKlaida('Rida – tik skaičius kilometrais.');
-        await ctx.p.irasytiIrodymus(b.id, t.id, {
-          pries: await irasytiNuotraukas(ctx.p, f, 'pries'),
-          po: await irasytiNuotraukas(ctx.p, f, 'po'),
+        const n = {
           rida: ridaT ? Number(ridaT) : undefined,
           senosDalys: (tekstas(d, 'senos') || undefined) as SenosDalys | undefined,
           daliuNumeriai: Object.fromEntries(g.eilutes.map((e) => [e.id, tekstas(d, `nr-${e.id}`)])),
+        };
+        irasytiIrodymus(b, t.id, { ...n, pries: [], po: [] }, new Date()); // patikra prieš įrašant nuotraukas
+        await ctx.p.irasytiIrodymus(b.id, t.id, {
+          ...n, pries: await irasytiNuotraukas(ctx.p, f, 'pries'), po: await irasytiNuotraukas(ctx.p, f, 'po'),
         });
         ctx.pranesti('Įrodymai išsaugoti.');
         await ctx.perpiesti();
@@ -312,12 +331,13 @@ export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
         const galutineSumaCt = skaitytiX100(tekstas(d, 'suma'));
         if (galutineSumaCt === null) throw new DalykineKlaida('Įrašykite galutinę sumą.');
         const sveikas = (k: string, pav: string) => {
-          const v = tekstas(d, k);
+          const v = tekstas(d, k).replace(/\s/g, '');
           if (!/^\d{1,7}$/.test(v)) throw new DalykineKlaida(`${pav}: įrašykite skaičių (0 – nesuteikiama).`);
           return Number(v);
         };
         await ctx.p.uzbaigti(b.id, t.id, {
           galutineSumaCt,
+          matytaPatvirtintaCt: g.sumaCt,
           garantija: {
             dalimsMen: sveikas('gd', 'Garantija dalims'), darbuiMen: sveikas('gw', 'Garantija darbui'),
             kmRiba: tekstas(d, 'km') ? sveikas('km', 'Ridos riba') : undefined, salygos: tekstas(d, 'salygos'),
@@ -344,6 +364,7 @@ export async function profilis(ctx: Ctx, id: string): Promise<Vaizdas> {
     skirtukas: 'klientas',
     antraste: t.pavadinimas,
     atgal: '#/klientas',
+    atgalIstorija: true,
     turinys: html`<div>${tiekejoVardas(t)}</div>
       <p class="pastaba">${VAIDMUO[t.vaidmuo]} · ${t.miestas}${t.demo ? ' · išgalvotas demonstracinis tiekėjas' : ''}</p>
       <section class="korta"><h2>Faktai iš užbaigtų darbų</h2><dl class="skirtumai">

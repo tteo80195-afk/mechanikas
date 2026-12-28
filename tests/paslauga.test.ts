@@ -40,7 +40,7 @@ describe('paslauga ir saugykla', () => {
     // Viena nuotrauka negali būti keli įrodymai.
     await expect(p.irasytiIrodymus(b.id, 'demo-servisas', { pries: [pries], po: [pries], daliuNumeriai: {} })).rejects.toThrow(/jau panaudota/);
     b = await p.irasytiIrodymus(b.id, 'demo-servisas', {
-      pries: [pries], po: [po], rida: 1, senosDalys: 'netaikoma', daliuNumeriai: { d: 'nėra' },
+      pries: [pries], po: [po], rida: 1, senosDalys: 'negrazintos', daliuNumeriai: { d: 'nėra' },
     });
     b = await p.uzbaigti(b.id, 'demo-servisas', {
       galutineSumaCt: 8500, garantija: { dalimsMen: 0, darbuiMen: 0, salygos: '' },

@@ -35,7 +35,7 @@ export async function suvestine(ctx: Ctx, id: string, kaipTiekejas = false): Pro
       <dl class="skirtumai">
         <dt>Klientas</dt><dd>${b.klientas.vardas} ${b.klientas.telefonas}</dd>
         <dt>Tiekėjas</dt><dd>${t ? html`${vardas(t.id)}<br>${VAIDMUO[t.vaidmuo]}, ${t.miestas}` : 'dar nepasirinktas'}</dd>
-        <dt>Automobilis</dt><dd>${b.automobilis.marke} ${b.automobilis.modelis} ${b.automobilis.metai}, ${b.automobilis.valstybinisNr}</dd>
+        <dt>Automobilis</dt><dd>${[b.automobilis.marke, b.automobilis.modelis, b.automobilis.metai].filter(Boolean).join(' ')}, ${b.automobilis.valstybinisNr}</dd>
         ${b.automobilis.vin && html`<dt>VIN</dt><dd>${b.automobilis.vin}</dd>`}
       </dl>
       <h2>Gedimas (${SPEC[b.specializacija]}, ${laikas(b.sukurta)})</h2>
@@ -47,7 +47,7 @@ export async function suvestine(ctx: Ctx, id: string, kaipTiekejas = false): Pro
         <p>Klientas patvirtino ${laikas(pv.laikas)}: ${eurai(pv.sumaCt)}, baigti iki ${pv.pabaigosData}.</p>`}
       ${b.pakeitimai.length > 0 && html`<h2>Pakeitimai</h2>${b.pakeitimai.map((p, n) => html`
         <h3>${n + 1}. ${laikas(p.sukurta)} — ${skirtumoTekstas(p.naujaSumaCt - p.ankstesneSumaCt)}
-          (${{ laukia: 'laukia atsakymo', patvirtinta: 'patvirtinta', atmesta: 'atmesta', automatinis: 'atpiginimas' }[p.busena]}${p.atsakyta ? ` ${laikas(p.atsakyta)}` : ''})</h3>
+          (${{ laukia: 'laukia atsakymo', patvirtinta: 'patvirtinta', atmesta: 'atmesta', automatinis: p.naujaSumaCt < p.ankstesneSumaCt ? 'atpiginimas' : 'paankstinta data' }[p.busena]}${p.atsakyta ? ` ${laikas(p.atsakyta)}` : ''})</h3>
         <p>${p.priezastis}</p>${p.nuotraukos.length ? nuotraukos(p.nuotraukos) : ''}${eiluciuSarasas(p.eilutes)}`)}`}
       ${g && html`<h2>Įrodymai</h2>
         <h3>Prieš</h3>${nuotraukos(i.pries)}<h3>Po</h3>${nuotraukos(i.po)}
@@ -57,7 +57,7 @@ export async function suvestine(ctx: Ctx, id: string, kaipTiekejas = false): Pro
       ${u && html`<h2>Užbaigimas ir garantija</h2>
         <p>${laikas(u.laikas)} · galutinė ${eurai(u.galutineSumaCt)} · patvirtinta ${eurai(u.patvirtintaSumaCt)} · ${u.laiku ? 'laiku' : 'pavėluota'}</p>
         ${u.klientoNurodytaSumaCt !== undefined && html`<p>Kliento nurodyta paprašyta suma: ${eurai(u.klientoNurodytaSumaCt)}</p>`}
-        <p>Garantija dalims ${u.garantija.dalimsMen} mėn., darbui ${u.garantija.darbuiMen} mėn.${u.garantija.kmRiba ? `, iki ${u.garantija.kmRiba} km` : ''} ${u.garantija.salygos}</p>`}
+        <p>Garantija dalims ${u.garantija.dalimsMen ? `${u.garantija.dalimsMen} mėn.` : 'nesuteikta'}, darbui ${u.garantija.darbuiMen ? `${u.garantija.darbuiMen} mėn.` : 'nesuteikta'}${u.garantija.kmRiba ? `, iki ${u.garantija.kmRiba} km` : ''} ${u.garantija.salygos}</p>`}
       ${kitos.length > 0 && html`<h2>Kitos sąmatos</h2><ul>${kitos.map((s) =>
         html`<li>${data(s.sukurta)} ${vardas(s.tiekejasId)}: ${eurai(suma(s.eilutes))} (${s.busena}) — ${s.diagnoze}</li>`)}</ul>`}
       ${nuomones.length > 0 && html`<h2>Antros nuomonės</h2>${nuomones.map((n) => {

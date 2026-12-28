@@ -41,3 +41,15 @@ Sąrašas – [PLANAS.md](../PLANAS.md#patikrinti-prieš-paleidžiant-teisiniai-
 - Atsarginės duomenų bazės kopijos; perėjimas prie PostgreSQL, jei reikės.
 - Nuotraukų EXIF: naršyklė jas perkoduoja ir metaduomenis pašalina, o per API įkeltas serveris priima kaip yra.
 - Komentarų moderavimas: dabartinis žodžių filtras tik pirmas barjeras.
+
+## Sąžiningumo taisyklės: jūsų sprendimai (iš nepriklausomos peržiūros)
+
+Šios spragos atkartotos, bet jų taisymas keičia produkto taisykles, todėl nedaryta:
+
+1. **Neužbaigta byla nepatenka į faktus.** Servisas, pavėlavęs ar paėmęs daugiau, gali tiesiog nespausti „Užbaigti“, o klientas tada negali nei įrašyti sumos, nei komentuoti. Siūlymas: praėjus terminui leisti klientui įrašyti „automobilį atsiėmiau, sumokėjau X“ arba viešai rodyti „patvirtinta, terminas praėjo, neužbaigta“.
+2. **Kliento delsimas atsakyti į pakeitimą skaičiuojamas kaip serviso vėlavimas** (neatsakius darbo užbaigti negalima). Siūlymas: laukimo laiką pridėti prie termino.
+3. **Praleistą terminą galima pavėlinti su kliento sutikimu** ir darbas skaičiuojamas „laiku“. Siūlymas: atskiras faktas „baigta iki pradinio termino“.
+4. **Kliento paprašytą sumą galima keisti bet kada ir daug kartų**, o servisas po savo atsakymo į tai atsakyti nebegali. Siūlymas: įrašyti vieną kartą ir leisti atskirą atsakymą.
+5. **Servisas gali pats sau susikurti darbų istoriją**, apsimetęs klientu. Kol klientas nepatikrinamas (pvz., SMS kodu), viešų faktų skelbti realiems servisams negalima.
+6. **Antrą nuomonę gali rašyti ir konkurentas, pateikęs sąmatą tai pačiai bylai.** Reikia nuspręsti, ar tai leisti.
+

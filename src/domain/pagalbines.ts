@@ -4,6 +4,13 @@ export function reikia(salyga: unknown, pranesimas: string): asserts salyga {
   if (!salyga) throw new DalykineKlaida(pranesimas);
 }
 
+/** Vartotojas mato pasenusius duomenis – sąsaja turi perpiešti vaizdą. */
+export class PasenesVaizdas extends DalykineKlaida {}
+
+export function reikiaSviezio(salyga: unknown, pranesimas: string): asserts salyga {
+  if (!salyga) throw new PasenesVaizdas(pranesimas);
+}
+
 /** getRandomValues (o ne randomUUID) veikia ir atidarius telefone per http. */
 export function naujasId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');

@@ -1,0 +1,82 @@
+// Bendra naršyklės testų dalis: build peržiūros serveris, telefono ekranas 360×640.
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+
+export async function paleisti(port, nustatymai = {}) {
+  const serveris = await preview({ preview: { port, strictPort: true, ...nustatymai.preview } });
+  const narsykle = await chromium.launch();
+  const kontekstas = await narsykle.newContext({
+    viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+    locale: 'lt-LT', acceptDownloads: true,
+  });
+  const baze = serveris.resolvedUrls.local[0];
+  const klaidos = [];
+  const naujasLangas = async () => {
+    const page = await kontekstas.newPage();
+    page.on('pageerror', (e) => klaidos.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && klaidos.push(m.text()));
+    return page;
+  };
+  return {
+    baze, klaidos, kontekstas, naujasLangas,
+    async baigti() {
+      await narsykle.close();
+      await serveris.close();
+    },
+  };
+}
+
+export function padejejai(page, baze) {
+  const tekstas = (t) => page.getByText(t).first().waitFor();
+  const mygtukas = (t) => page.getByRole('button', { name: t });
+  return {
+    tekstas,
+    mygtukas,
+    pranesimas: () => page.locator('#pranesimas').textContent(),
+    async eiti(hash) {
+      await page.goto(baze + hash);
+      await page.locator('main h1, header h1').first().waitFor();
+    },
+    async kaip(id) {
+      await page.locator('[data-tiekejas]').selectOption(id);
+      await page.waitForFunction((v) => document.querySelector('[data-tiekejas]')?.value === v, id);
+    },
+    async eilute(forma, rusis, laukai) {
+      await forma.getByRole('button', { name: rusis === 'dalis' ? '+ Dalis' : '+ Darbas' }).click();
+      const fs = forma.locator('fieldset.eilute').last();
+      await fs.locator('[name=pavadinimas]').fill(laukai.pavadinimas);
+      if (laukai.tipas) await fs.locator('[name=daliesTipas]').selectOption(laukai.tipas);
+      if (laukai.kiekis) await fs.locator('[name=kiekis]').fill(laukai.kiekis);
+      await fs.locator('[name=kaina]').fill(laukai.kaina);
+    },
+    async patikrintiPloti(vieta) {
+      const plotis = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(plotis <= 360, `${vieta}: puslapis platesnis už ekraną (${plotis}px)`);
+    },
+    async foto(pavadinimas, permatoma = false) {
+      const url = await page.evaluate(([t, p]) => {
+        const c = document.createElement('canvas');
+        c.width = 320; c.height = 240;
+        const x = c.getContext('2d');
+        if (!p) { x.fillStyle = '#8fa3bd'; x.fillRect(0, 0, 320, 240); }
+        x.fillStyle = '#14263d'; x.font = 'bold 32px sans-serif'; x.fillText('DEMO ' + t, 20, 130);
+        return c.toDataURL('image/png');
+      }, [pavadinimas, permatoma]);
+      return { name: `${pavadinimas}.png`, mimeType: 'image/png', buffer: Buffer.from(url.split(',')[1], 'base64') };
+    },
+  };
+}
+
+export const poDienu = (n) => {
+  const d = new Date(Date.now() + n * 864e5);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Vilnius' }).format(d);
+};
+
+export const irasuSkaicius = (page, lentele) => page.evaluate((l) => new Promise((ok) => {
+  const r = indexedDB.open('mechanikas');
+  r.onsuccess = () => {
+    const q = r.result.transaction(l).objectStore(l).count();
+    q.onsuccess = () => { r.result.close(); ok(q.result); };
+  };
+}), lentele);

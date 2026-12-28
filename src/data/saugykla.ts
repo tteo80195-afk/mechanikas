@@ -1,3 +1,4 @@
+import { PasenesVaizdas } from '../domain/pagalbines';
 import type { Byla, Nuotrauka, Tiekejas } from '../domain/tipai';
 
 /**
@@ -16,7 +17,7 @@ export interface Saugykla {
   pridetiNuotrauka(n: Nuotrauka): Promise<void>;
 }
 
-export class VersijosKonfliktas extends Error {
+export class VersijosKonfliktas extends PasenesVaizdas {
   constructor() {
     super('Byla ką tik buvo pakeista kitame lange. Atnaujinkite puslapį ir bandykite dar kartą.');
   }

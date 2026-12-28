@@ -5,6 +5,7 @@ import { uzpildytiDemo } from './data/demo';
 import { bylosNuotraukos } from './domain/byla';
 import { IndexedDbSaugykla } from './data/indexeddb';
 import type { Saugykla } from './data/saugykla';
+import { islaikytiIvestis } from './ui/islaikymas';
 import { atsisiusti, ikeltiNuotraukas, type Ctx, type Vaizdas } from './ui/bendri';
 import { html } from './ui/html';
 import { bylosVaizdas, naujas, pradzia } from './ui/klientas';
@@ -40,10 +41,11 @@ async function paleisti(): Promise<void> {
   const p = new Paslauga(saugykla);
 
   let eiles = 0;
+  let perejimai = 0;
   const ctx: Ctx = {
     p,
     eiti: (h) => { location.hash = h; },
-    perpiesti: () => piesti(false),
+    perpiesti: (svarus) => piesti(false, svarus),
     pranesti(t) {
       const el = document.getElementById('pranesimas')!;
       el.textContent = t;
@@ -59,7 +61,7 @@ async function paleisti(): Promise<void> {
     },
   };
 
-  async function piesti(naujasPuslapis: boolean): Promise<void> {
+  async function piesti(naujasPuslapis: boolean, svarus = false): Promise<void> {
     const sitas = ++eiles;
     if (naujasPuslapis) ctx.isvalytiPranesima();
     const hash = location.hash || '#/klientas';
@@ -76,6 +78,7 @@ async function paleisti(): Promise<void> {
     }
     if (sitas !== eiles) return;
     const y = window.scrollY;
+    const sena = naujasPuslapis || svarus ? null : saknis.querySelector<HTMLElement>('main');
     const skirtukas = (id: Vaizdas['skirtukas'], t: string) =>
       html`<a href="#/${id}" ${v.skirtukas === id ? html`aria-current="page"` : ''}>${t}</a>`;
     saknis.innerHTML = html`
@@ -92,6 +95,14 @@ async function paleisti(): Promise<void> {
       <nav class="apacia">${skirtukas('klientas', 'Klientas')}${skirtukas('lenta', 'Darbų lenta')}${skirtukas('servisas', 'Servisas')}</nav>`.s;
     document.title = `${v.antraste} – Mechanikas`;
     const main = saknis.querySelector<HTMLElement>('main')!;
+    if (sena) islaikytiIvestis(sena, main);
+    if (v.atgalIstorija) {
+      saknis.querySelector('.atgal')?.addEventListener('click', (e) => {
+        if (!perejimai) return;
+        e.preventDefault();
+        history.back();
+      });
+    }
     v.susieti?.(main);
     main.querySelector('#kopija')?.addEventListener('click', async () => {
       const bylos = await p.bylos();
@@ -110,7 +121,10 @@ async function paleisti(): Promise<void> {
     main.dispatchEvent(new CustomEvent('nuotraukos-ikeltos'));
   }
 
-  addEventListener('hashchange', () => void piesti(true));
+  addEventListener('hashchange', () => {
+    perejimai++;
+    void piesti(true);
+  });
   await piesti(true);
 }
 
