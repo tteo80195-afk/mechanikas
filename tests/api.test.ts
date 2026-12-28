@@ -117,6 +117,42 @@ describe('API', () => {
     }
   });
 
+  it('laimėjęs tiekėjas nemato konkurentų sąmatų, sumų ir dalių pasiūlymų', async () => {
+    const dalys = saugykla.tiekejoRaktas('demo-dalys');
+    const { d: nauja } = await kviesti('POST', '/api/bylos', undefined, naujaUzklausa);
+    const klientas = nauja.klientoRaktas;
+    const kelias = `/api/bylos/${nauja.byla.id}`;
+    const po = await kviesti('POST', `${kelias}/samata`, servisas, samataApi);
+    const samataId = po.d.samatos[0].id;
+    await kviesti('POST', `${kelias}/samata`, kitas, {
+      ...samataApi, diagnoze: 'SVETIMA-DIAGNOZE', eilutes: [darbas({ valandosX100: 100, ikainisCt: 77700 })],
+    });
+    await kviesti('POST', `${kelias}/antra-nuomone`, klientas, { samataId, rodytiSamata: true });
+    await kviesti('POST', `${kelias}/nuomone`, kitas, { tekstas: 'SVETIMA-NUOMONE' });
+    await kviesti('POST', `${kelias}/dalys`, dalys, {
+      pavadinimas: 'SVETIMA-DALIS', daliesTipas: 'naudota', kainaCt: 66600, daliesNumeris: '',
+    });
+    expect((await kviesti('POST', `${kelias}/patvirtinimas`, klientas, { samataId, sumaCt: 8500 })).kodas).toBe(200);
+
+    const svetima = /Mobilus|777,00|77700|SVETIMA|Šablonas|demo-mobilus|demo-dalys|66600|antros nuomonės/;
+    const atsakymai = [
+      await kviesti('GET', kelias, servisas),
+      await kviesti('GET', '/api/darbai', servisas),
+      // Komandų atsakymai grąžina tą patį vaizdą.
+      await kviesti('POST', `${kelias}/irodymai`, servisas, { rida: 1 }),
+    ];
+    for (const a of atsakymai) {
+      expect(a.kodas).toBe(200);
+      expect(JSON.stringify(a.d)).not.toMatch(svetima);
+    }
+    // Savo įrašai lieka.
+    const zurnalas = atsakymai[0]!.d.zurnalas.map((z: any) => z.tekstas).join(' | ');
+    expect(zurnalas).toMatch(/pateikta sąmata 85,00/);
+    expect(zurnalas).toMatch(/Patvirtinta sąmata 85,00/);
+    // Klientas mato viską.
+    expect(JSON.stringify((await kviesti('GET', kelias, klientas)).d)).toMatch(/SVETIMA-DALIS/);
+  });
+
   it('atmeta blogas užklausas', async () => {
     expect((await kviesti('GET', '/api/lenta')).kodas).toBe(401);
     expect((await kviesti('GET', '/api/lenta', 'blogas')).kodas).toBe(401);

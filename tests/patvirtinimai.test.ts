@@ -81,8 +81,21 @@ describe('kada reikia naujo patvirtinimo', () => {
     expect(v.reikiaNuotraukos).toBe(false);
   });
 
-  it('grynas atpiginimas – patvirtinimo nereikia', () => {
-    expect(vertinti([dalis({ vienetoKainaCt: 3000 })], '2026-01-14').priezastys).toEqual([]);
+  it.each([
+    ['išbraukta dalis', [darbas()]],
+    ['išbrauktas darbas', [dalis()]],
+    ['mažesnis kiekis', [dalis({ kiekisX100: 50 }), darbas()]],
+    ['mažiau valandų', [dalis(), darbas({ valandosX100: 100 })]],
+    ['mažiau valandų ir pigesnis įkainis', [dalis(), darbas({ valandosX100: 100, ikainisCt: 2000 })]],
+  ])('%s – reikia patvirtinimo, nuotraukos nereikia', (_, naujos) => {
+    const v = vertinti(naujos);
+    expect(v.priezastys.length).toBeGreaterThan(0);
+    expect(v.reikiaNuotraukos).toBe(false);
+  });
+
+  it('tik pigesnė kaina ar įkainis – patvirtinimo nereikia', () => {
+    const naujos = [dalis({ vienetoKainaCt: 3000 }), darbas({ ikainisCt: 2500 })];
+    expect(vertinti(naujos, '2026-01-14').priezastys).toEqual([]);
   });
 });
 
@@ -118,6 +131,15 @@ describe('pakeitimai', () => {
     const b = keisti(suIrodymais(), brangiau);
     expect(() => keisti(b, brangiau)).toThrow(/neatsakė/);
     expect(() => uzbaigti(b, 't1', { galutineSumaCt: 8500, garantija: GARANTIJA }, DABAR)).toThrow(/neatsakytas/);
+  });
+
+  it('išbraukti darbo be kliento sutikimo negalima', () => {
+    let b = keisti(patvirtinta(), [dalis()], { nuotraukos: [] });
+    expect(b.pakeitimai[0]!.busena).toBe('laukia');
+    expect(galiojanti(b)!.eilutes).toHaveLength(2);
+    expect(galiojanti(b)!.sumaCt).toBe(8500);
+    b = atsakytiIPakeitima(b, b.pakeitimai[0]!.id, true, 4000, DABAR);
+    expect(galiojanti(b)!.eilutes).toHaveLength(1);
   });
 
   it('atpiginimas pritaikomas iš karto', () => {

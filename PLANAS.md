@@ -63,7 +63,8 @@ Pirmame etape paruošiamos tik sąsajos ir aprašas `docs/INTEGRACIJOS.md`:
 
 - „Patvirtina telefonu“ suprasta kaip patvirtinimas mygtuku telefono ekrane, matant sumą. SMS kodas ar parašas – vėlesniame etape.
 - Patvirtinimas galioja tik tai sąmatos versijai, kurią klientas matė. Servisui pakeitus sąmatą, reikia tvirtinti iš naujo.
-- Naujo patvirtinimo reikia, jei atsiranda nauja eilutė, kas nors brangsta, padidėja kiekis ar valandos, keičiasi pavadinimas ar dalies tipas, arba vėlinamas terminas. Grynas atpiginimas pritaikomas iš karto ir įrašomas žurnale.
+- Naujo patvirtinimo reikia, jei atsiranda nauja eilutė, kas nors brangsta, padidėja kiekis ar valandos, keičiasi pavadinimas ar dalies tipas, arba vėlinamas terminas. Nuotrauka privaloma papildomam darbui ir brangimui.
+- Patvirtinimo reikia ir mažinant darbo apimtį (išbraukta eilutė, mažesnis kiekis ar valandos), nuotraukos nereikia. Iš karto, be patvirtinimo, pritaikomas tik kainos ar įkainio sumažinimas (ir paankstinta data).
 - Atstumas skaičiuojamas tiesia linija tarp miestų centrų.
 - Užbaigimo laiką įrašo sistema, ne servisas.
 - Visos sumos saugomos centais (sveikais skaičiais).

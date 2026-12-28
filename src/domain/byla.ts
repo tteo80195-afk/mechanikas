@@ -15,8 +15,8 @@ function kopija(b: Byla): Byla {
   return structuredClone(b);
 }
 
-function irasas(b: Byla, dabar: Date, kas: ZurnaloIrasas['kas'], tekstas: string): void {
-  b.zurnalas.push({ laikas: dabar.toISOString(), kas, tekstas });
+function irasas(b: Byla, dabar: Date, kas: ZurnaloIrasas['kas'], tekstas: string, matoTiekejas?: string): void {
+  b.zurnalas.push({ laikas: dabar.toISOString(), kas, tekstas, ...(matoTiekejas && { matoTiekejas }) });
 }
 
 export interface NaujaByla {
@@ -101,7 +101,7 @@ export function pateiktiSamata(byla: Byla, t: Tiekejas, s: NaujaSamata, dabar: D
   b.samatos.push(samata);
   // Jei klientas prašė antros nuomonės dėl pakeistos versijos, rodoma nauja.
   if (buvo.some((x) => x.id === b.antraNuomone?.samataId)) b.antraNuomone!.samataId = samata.id;
-  irasas(b, dabar, 'tiekejas', `${t.pavadinimas}: ${buvo.length ? 'atnaujinta' : 'pateikta'} sąmata ${eurai(suma(s.eilutes))}.`);
+  irasas(b, dabar, 'tiekejas', `${t.pavadinimas}: ${buvo.length ? 'atnaujinta' : 'pateikta'} sąmata ${eurai(suma(s.eilutes))}.`, t.id);
   return b;
 }
 
@@ -126,7 +126,7 @@ export function patvirtintiSamata(byla: Byla, samataId: string, matytaSumaCt: nu
     pabaigosData: s.pabaigosData,
   };
   b.busena = 'vykdoma';
-  irasas(b, dabar, 'klientas', `Patvirtinta sąmata ${eurai(sumaCt)}, baigti iki ${s.pabaigosData}.`);
+  irasas(b, dabar, 'klientas', `Patvirtinta sąmata ${eurai(sumaCt)}, baigti iki ${s.pabaigosData}.`, s.tiekejasId);
   return b;
 }
 
@@ -151,11 +151,16 @@ export interface PakeitimoVertinimas {
   reikiaNuotraukos: boolean;
 }
 
-/** Ar pakeitimas yra papildomas darbas / brangimas / vėlinimas. */
+/**
+ * Patvirtinimo reikia viskam, kas keičia sutartą darbą: papildomai, brangiau, mažesnė apimtis ar vėlesnė data.
+ * Be patvirtinimo galima tik sumažinti kainą ar įkainį (arba paankstinti datą).
+ * Nuotraukos reikia papildomam darbui ir brangimui.
+ */
 export function vertintiPakeitima(
   senos: Eilute[], naujos: Eilute[], senaData: string, naujaData: string,
 ): PakeitimoVertinimas {
   const priezastys: string[] = [];
+  const mazinimai: string[] = [];
   const pagalId = new Map(senos.map((e) => [e.id, e]));
   for (const n of naujos) {
     const s = pagalId.get(n.id);
@@ -168,13 +173,18 @@ export function vertintiPakeitima(
       if (s.daliesTipas !== n.daliesTipas) priezastys.push(`Kitas dalies tipas: ${n.pavadinimas}`);
       if (n.vienetoKainaCt > s.vienetoKainaCt) priezastys.push(`Brangsta dalis: ${n.pavadinimas}`);
       if (n.kiekisX100 > s.kiekisX100) priezastys.push(`Didesnis kiekis: ${n.pavadinimas}`);
+      if (n.kiekisX100 < s.kiekisX100) mazinimai.push(`Mažesnis kiekis: ${n.pavadinimas}`);
     } else if (s.rusis === 'darbas' && n.rusis === 'darbas') {
       if (n.ikainisCt > s.ikainisCt) priezastys.push(`Didesnis įkainis: ${n.pavadinimas}`);
       if (n.valandosX100 > s.valandosX100) priezastys.push(`Daugiau valandų: ${n.pavadinimas}`);
+      if (n.valandosX100 < s.valandosX100) mazinimai.push(`Mažiau valandų: ${n.pavadinimas}`);
     }
   }
+  const naujiIds = new Set(naujos.map((e) => e.id));
+  for (const s of senos) if (!naujiIds.has(s.id)) mazinimai.push(`Išbraukta: ${s.pavadinimas}`);
   // Apvalinimas negali padidinti sumos, jei nepadidėjo nei kiekis, nei kaina, todėl atskiro patikrinimo sumai nereikia.
   const reikiaNuotraukos = priezastys.length > 0;
+  priezastys.push(...mazinimai);
   if (naujaData > senaData) priezastys.push(`Vėlesnė pabaigos data: ${naujaData}`);
   return { priezastys, reikiaNuotraukos };
 }
@@ -200,8 +210,7 @@ export function siulytiPakeitima(byla: Byla, tiekejasId: string, n: NaujasPakeit
   const v = vertintiPakeitima(dabartine.eilutes, n.eilutes, dabartine.pabaigosData, n.pabaigosData);
   const naujaSumaCt = suma(n.eilutes);
   reikia(
-    v.priezastys.length > 0 || naujaSumaCt !== dabartine.sumaCt
-      || n.eilutes.length !== dabartine.eilutes.length || n.pabaigosData !== dabartine.pabaigosData,
+    v.priezastys.length > 0 || naujaSumaCt !== dabartine.sumaCt || n.pabaigosData !== dabartine.pabaigosData,
     'Niekas nepasikeitė.',
   );
   const automatinis = v.priezastys.length === 0;
@@ -224,7 +233,7 @@ export function siulytiPakeitima(byla: Byla, tiekejasId: string, n: NaujasPakeit
   const skirtumas = skirtumoTekstas(naujaSumaCt - dabartine.sumaCt);
   irasas(b, dabar, 'tiekejas', automatinis
     ? `Atpiginta (${skirtumas}), nauja suma ${eurai(naujaSumaCt)}.`
-    : `Prašoma patvirtinti pakeitimą (${skirtumas}), nauja suma ${eurai(naujaSumaCt)}.`);
+    : `Prašoma patvirtinti pakeitimą (${skirtumas}), nauja suma ${eurai(naujaSumaCt)}.`, tiekejasId);
   return b;
 }
 
@@ -240,7 +249,7 @@ export function atsakytiIPakeitima(
   p.atsakyta = dabar.toISOString();
   irasas(b, dabar, 'klientas', patvirtinti
     ? `Pakeitimas patvirtintas: ${eurai(p.naujaSumaCt)}.`
-    : `Pakeitimas atmestas. Lieka patvirtinta ${eurai(p.ankstesneSumaCt)}.`);
+    : `Pakeitimas atmestas. Lieka patvirtinta ${eurai(p.ankstesneSumaCt)}.`, b.patvirtinimas!.tiekejasId);
   return b;
 }
 
@@ -265,7 +274,7 @@ export function irasytiIrodymus(byla: Byla, tiekejasId: string, n: NaujiIrodymai
   for (const [id, nr] of Object.entries(n.daliuNumeriai)) {
     if (nr.trim()) i.daliuNumeriai[id] = nr.trim();
   }
-  irasas(b, dabar, 'tiekejas', 'Atnaujinti įrodymai.');
+  irasas(b, dabar, 'tiekejas', 'Atnaujinti įrodymai.', tiekejasId);
   return b;
 }
 
@@ -307,10 +316,10 @@ export function uzbaigti(
     garantija: structuredClone(g),
   };
   b.busena = 'uzbaigta';
-  irasas(b, dabar, 'tiekejas', `Darbai užbaigti. Galutinė suma ${eurai(u.galutineSumaCt)}.`);
+  irasas(b, dabar, 'tiekejas', `Darbai užbaigti. Galutinė suma ${eurai(u.galutineSumaCt)}.`, tiekejasId);
   irasas(b, dabar, 'sistema', skirtumasCt > 0
     ? `Galutinė suma viršija patvirtintą ${eurai(skirtumasCt)}. Šio skirtumo klientas nepatvirtino.`
-    : 'Galutinė suma neviršija patvirtintos.');
+    : 'Galutinė suma neviršija patvirtintos.', tiekejasId);
   return b;
 }
 
@@ -319,7 +328,7 @@ export function nurodytiSumoketaSuma(byla: Byla, sumaCt: number, dabar: Date): B
   reikia(Number.isSafeInteger(sumaCt) && sumaCt >= 0, 'Neteisinga suma.');
   const b = kopija(byla);
   b.uzbaigimas!.klientoNurodytaSumaCt = sumaCt;
-  irasas(b, dabar, 'klientas', `Kliento nurodyta paprašyta sumokėti suma: ${eurai(sumaCt)}.`);
+  irasas(b, dabar, 'klientas', `Kliento nurodyta paprašyta sumokėti suma: ${eurai(sumaCt)}.`, b.patvirtinimas!.tiekejasId);
   return b;
 }
 
@@ -350,7 +359,7 @@ export function pateiktiNuomone(byla: Byla, t: Tiekejas, tekstas: string, dabar:
   patikrintiToną(tekstas);
   const b = kopija(byla);
   b.nuomones.push({ id: naujasId(), tiekejasId: t.id, laikas: dabar.toISOString(), tekstas: tekstas.trim() });
-  irasas(b, dabar, 'tiekejas', `${t.pavadinimas}: pateikta antra nuomonė.`);
+  irasas(b, dabar, 'tiekejas', `${t.pavadinimas}: pateikta antra nuomonė.`, t.id);
   return b;
 }
 
@@ -364,7 +373,7 @@ export function pasiulytiDali(
   reikia(Number.isSafeInteger(p.kainaCt) && p.kainaCt >= 0, 'Neteisinga kaina.');
   const b = kopija(byla);
   b.daliuPasiulymai.push({ ...p, id: naujasId(), tiekejasId: t.id, laikas: dabar.toISOString() });
-  irasas(b, dabar, 'tiekejas', `${t.pavadinimas}: pasiūlyta dalis „${p.pavadinimas}“.`);
+  irasas(b, dabar, 'tiekejas', `${t.pavadinimas}: pasiūlyta dalis „${p.pavadinimas}“.`, t.id);
   return b;
 }
 
@@ -375,7 +384,7 @@ export function palikti(byla: Byla, tekstas: string, dabar: Date): Byla {
   patikrintiToną(tekstas);
   const b = kopija(byla);
   b.atsiliepimas = { tekstas: tekstas.trim(), laikas: dabar.toISOString() };
-  irasas(b, dabar, 'klientas', 'Paliktas komentaras.');
+  irasas(b, dabar, 'klientas', 'Paliktas komentaras.', b.patvirtinimas!.tiekejasId);
   return b;
 }
 
@@ -389,6 +398,6 @@ export function atsakyti(byla: Byla, tiekejasId: string, tekstas: string, dabar:
   b.atsiliepimas ??= { tekstas: '', laikas };
   reikia(!b.atsiliepimas.atsakymas, 'Jau atsakyta.');
   b.atsiliepimas.atsakymas = { tekstas: tekstas.trim(), laikas };
-  irasas(b, dabar, 'tiekejas', 'Pateiktas atsakymas.');
+  irasas(b, dabar, 'tiekejas', 'Pateiktas atsakymas.', tiekejasId);
   return b;
 }

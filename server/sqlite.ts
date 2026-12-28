@@ -19,6 +19,14 @@ export class SqliteSaugykla implements Saugykla {
   constructor(kelias = ':memory:') {
     this.db = new DatabaseSync(kelias);
     this.db.exec(schema);
+    this.atnaujintiSchema();
+  }
+
+  /** Anksčiau sukurtai bazei prideda naujus stulpelius. */
+  private atnaujintiSchema(): void {
+    if (!this.visi('PRAGMA table_info(zurnalas)').some((s) => s.name === 'mato_tiekejas')) {
+      this.db.exec('ALTER TABLE zurnalas ADD COLUMN mato_tiekejas TEXT');
+    }
   }
 
   uzdaryti(): void {
@@ -161,7 +169,7 @@ export class SqliteSaugykla implements Saugykla {
         tekstas: a.tekstas, laikas: a.laikas,
         atsakymas: a.atsakymo_tekstas ? { tekstas: a.atsakymo_tekstas, laikas: a.atsakymo_laikas } : undefined,
       }),
-      zurnalas: pagal('zurnalas').map((z) => ({ laikas: z.laikas, kas: z.kas, tekstas: z.tekstas })),
+      zurnalas: pagal('zurnalas').map((z) => be({ laikas: z.laikas, kas: z.kas, tekstas: z.tekstas, matoTiekejas: z.mato_tiekejas })),
     });
   }
 
@@ -258,7 +266,9 @@ export class SqliteSaugykla implements Saugykla {
       });
     }
     const turima = this.vienas('SELECT COUNT(*) AS n FROM zurnalas WHERE byla_id=?', id)!.n as number;
-    b.zurnalas.slice(turima).forEach((z, n) => this.iterpti('zurnalas', { byla_id: id, eil_nr: turima + n, ...z }));
+    b.zurnalas.slice(turima).forEach((z, n) => this.iterpti('zurnalas', {
+      byla_id: id, eil_nr: turima + n, laikas: z.laikas, kas: z.kas, tekstas: z.tekstas, mato_tiekejas: z.matoTiekejas ?? null,
+    }));
   }
 
   /* ---------- Raktai, webhookai, pranešimai ---------- */

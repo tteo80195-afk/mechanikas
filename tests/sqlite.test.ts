@@ -73,6 +73,20 @@ describe('SQLite saugykla', () => {
     rmSync(aplankas, { recursive: true });
   });
 
+  it('anksčiau sukurtai bazei prideda žurnalo stulpelį', async () => {
+    const aplankas = mkdtempSync(join(tmpdir(), 'mech-'));
+    const kelias = join(aplankas, 'db.sqlite');
+    new SqliteSaugykla(kelias).uzdaryti();
+    const db = new DatabaseSync(kelias);
+    db.exec('ALTER TABLE zurnalas DROP COLUMN mato_tiekejas');
+    db.close();
+    const { s, p } = await paruosti(kelias);
+    const b = await visasKelias(p);
+    expect(await s.byla(b.id)).toEqual(b);
+    s.uzdaryti();
+    rmSync(aplankas, { recursive: true });
+  });
+
   it('raktai saugomi tik kaip santraukos', async () => {
     const { s } = await paruosti();
     const raktas = s.tiekejoRaktas('demo-servisas');

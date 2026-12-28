@@ -133,7 +133,7 @@ paths:
         '200': { description: Gerai }
   /api/bylos/{id}/pakeitimai:
     post:
-      summary: "Siūlyti pakeitimą (visas naujas eilučių sąrašas). Brangimui būtina nuotrauka. Reikia serviso rakto."
+      summary: "Siūlyti pakeitimą (visas naujas eilučių sąrašas). Brangimui būtina nuotrauka. Darbo apimties mažinimui reikia kliento patvirtinimo. Reikia serviso rakto."
       security: [{ raktas: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }

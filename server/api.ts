@@ -65,10 +65,25 @@ function anonimine(b: Byla, t: Tiekejas) {
   };
 }
 
+/**
+ * Darbą vykdančio tiekėjo vaizdas. Laukai išvardyti po vieną: naujas bylos laukas
+ * čia neatsiranda, kol sąmoningai nepridedamas.
+ */
+function vykdytojoVaizdas(b: Byla, t: Tiekejas): Omit<Byla, 'antraNuomone'> {
+  const savo = <T extends { tiekejasId: string }>(x: T[]) => x.filter((e) => e.tiekejasId === t.id);
+  return {
+    id: b.id, versija: b.versija, sukurta: b.sukurta, demo: b.demo, busena: b.busena,
+    klientas: b.klientas, automobilis: b.automobilis, miestas: b.miestas, specializacija: b.specializacija,
+    aprasymas: b.aprasymas, nuotraukos: b.nuotraukos,
+    patvirtinimas: b.patvirtinimas, pakeitimai: b.pakeitimai, irodymai: b.irodymai, uzbaigimas: b.uzbaigimas,
+    atsiliepimas: b.atsiliepimas,
+    samatos: savo(b.samatos), nuomones: savo(b.nuomones), daliuPasiulymai: savo(b.daliuPasiulymai),
+    zurnalas: b.zurnalas.filter((z) => z.matoTiekejas === t.id),
+  };
+}
+
 function tiekejoVaizdas(b: Byla, t: Tiekejas) {
-  if (b.patvirtinimas?.tiekejasId === t.id) {
-    return { ...b, samatos: b.samatos.filter((s) => s.tiekejasId === t.id), nuomones: [], antraNuomone: undefined };
-  }
+  if (b.patvirtinimas?.tiekejasId === t.id) return vykdytojoVaizdas(b, t);
   const dalyvauja = b.busena === 'atvira' && b.samatos.some((s) => s.tiekejasId === t.id && s.busena === 'aktyvi');
   if (dalyvauja || matoLentoje(b, t)) return anonimine(b, t);
   throw nerasta();

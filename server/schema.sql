@@ -175,6 +175,7 @@ CREATE TABLE IF NOT EXISTS zurnalas (
   laikas TEXT NOT NULL,
   kas TEXT NOT NULL CHECK (kas IN ('klientas','tiekejas','sistema')),
   tekstas TEXT NOT NULL,
+  mato_tiekejas TEXT,
   PRIMARY KEY (byla_id, eil_nr)
 );
 CREATE TRIGGER IF NOT EXISTS zurnalas_nekeiciamas BEFORE UPDATE ON zurnalas

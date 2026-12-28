@@ -124,6 +124,8 @@ export interface ZurnaloIrasas {
   laikas: string;
   kas: 'klientas' | 'tiekejas' | 'sistema';
   tekstas: string;
+  /** Vienintelis tiekėjas, kuris (be kliento) gali matyti įrašą. Nenurodyta – joks tiekėjas nemato. */
+  matoTiekejas?: string;
 }
 
 export interface Automobilis {

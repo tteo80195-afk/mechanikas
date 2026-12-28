@@ -78,13 +78,11 @@ export async function naujas(ctx: Ctx): Promise<Vaizdas> {
 
 function pakeitimoKorta(p: Pakeitimas, pradineCt: number): Html {
   const v = vertintiPakeitima(p.ankstesnesEilutes, p.eilutes, p.ankstesnePabaigosData, p.pabaigosData);
-  const salinta = p.ankstesnesEilutes.filter((e) => !p.eilutes.some((n) => n.id === e.id));
   return html`<section class="korta svarbu" id="pakeitimas">
     <h2>Reikia jūsų patvirtinimo</h2>
     <p>${p.priezastis}</p>
-    ${nuotraukos(p.nuotraukos)}
-    <ul class="priezastys">${v.priezastys.map((x) => html`<li>${x}</li>`)}
-      ${salinta.map((e) => html`<li>Išbraukta: ${e.pavadinimas}</li>`)}</ul>
+    ${p.nuotraukos.length ? nuotraukos(p.nuotraukos) : ''}
+    <ul class="priezastys">${v.priezastys.map((x) => html`<li>${x}</li>`)}</ul>
     <dl class="skirtumai">
       <dt>Buvo patvirtinta</dt><dd>${eurai(p.ankstesneSumaCt)}</dd>
       <dt>Būtų</dt><dd><b>${eurai(p.naujaSumaCt)}</b></dd>
