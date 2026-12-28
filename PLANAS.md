@@ -57,7 +57,7 @@ Pirmame etape paruošiamos tik sąsajos ir aprašas `docs/INTEGRACIJOS.md`:
 - [x] Teisiniai teiginiai neteikiami kaip faktai, pažymėti „patikrinti“
 - [x] Testai sumų skaičiavimui ir patvirtinimo logikai
 - [x] Patikra telefono ekrane 360×640
-- [ ] GitHub repozitorija „mechanikas“ (dar nesukurta; kol kas tik vietinis git)
+- [x] GitHub repozitorija „mechanikas“
 
 ## Prototipo sprendimai (pakeiskite, jei netinka)
 
@@ -78,6 +78,31 @@ Pirmame etape paruošiamos tik sąsajos ir aprašas `docs/INTEGRACIJOS.md`:
 - *Patikrinti:* atsakomybė už klientų komentarus ir jų moderavimo tvarka.
 - *Patikrinti:* GPAIS sąrašo naudojimo sąlygos žymai „patikrinta“.
 
-## Kas toliau (Etapas 2, siūlymas)
+## Etapai 2–4
 
-Serveris ir duomenų bazė, tikros paskyros ir teisės, SMS patvirtinimas, nuotraukų saugojimas serveryje su laiko žymomis, pranešimai, API.
+*Pradiniame plane buvo aprašytas tik 1 etapas. Žemiau – mano siūlomas suskirstymas iš to, kas plane paminėta kaip „vėliau“; pakeiskite, jei įsivaizdavote kitaip.*
+
+### Etapas 2: serveris ir duomenų bazė
+
+- [x] Duomenų bazės schema (`server/schema.sql`) ir saugyklos sluoksnis (SQLite)
+- [x] API serviso programoms ir klientui, raktai, aprašas `docs/openapi.yaml`
+- [ ] Paskyros ir prisijungimas (reikia sprendimo)
+- [ ] Sąsajos prijungimas prie serverio (po paskyrų)
+- [ ] Hostingas ir domenas (reikia paskyros)
+
+### Etapas 3: integracijos
+
+- [x] Kalendorius `.ics`
+- [x] Sąskaitų CSV eksportas
+- [x] Webhook (vietoje, be pakartojimų)
+- [x] Pranešimų eilė klientui
+- [ ] SMS ir el. pašto siuntimas (reikia teikėjo)
+
+### Etapas 4: išoriniai duomenys ir mokėjimai
+
+- [x] Sąsajos VIN dekodavimui, dalių katalogams, mokėjimams; VIN formato patikra
+- [ ] VIN dekodavimas (mokama paslauga)
+- [ ] Dalių katalogai (licencija)
+- [ ] Mokėjimai per licencijuotą teikėją (sutartis; platforma pinigų nelaiko)
+
+Ko tam reikia – [docs/KO_REIKIA.md](docs/KO_REIKIA.md).

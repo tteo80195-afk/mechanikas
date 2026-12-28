@@ -1,0 +1,43 @@
+# Ko reikia toliau
+
+Čia tai, ko nepadariau, nes reikia jūsų sprendimo, paskyros ar mokamos paslaugos.
+
+## Jūsų sprendimai
+
+| Klausimas | Kodėl svarbu | Mano siūlymas |
+|---|---|---|
+| Kaip žmonės prisijungia? (SMS kodas, el. pašto nuoroda, slaptažodis, el. parašas) | Be to sąsajos negalima prijungti prie serverio, o patvirtinimas neįrodo, kas jį paspaudė | SMS kodas klientui, el. paštas servisui |
+| Ar patvirtinimas mygtuku pakankamas? | Tai visos sistemos esmė ginčo atveju | Pasiklausti teisininko; bent SMS kodas |
+| Kas yra platformos valdytojas (įmonė, asmuo)? | Privatumo politika, sąlygos, atsakomybė | Nuspręsti prieš renkant tikrus duomenis |
+| Kas ranka tikrina tiekėjus ir kada žyma nuimama? | Žymos „patikrinta“ vertė | Raštiška tvarka ir patikrinimo galiojimo terminas |
+| Kiek laiko saugomos bylos ir nuotraukos? Kaip trinama kliento prašymu? | BDAR. Dabar bazė neleidžia trinti žurnalo ir nuotraukų | Terminas + atskira administratoriaus trynimo procedūra |
+| Kaip uždirbama? | Už vietą sąraše mokėti negalima | Abonementas servisų programoms |
+| Kodo licencija | Repozitorija vieša, be licencijos kiti teisės naudoti neturi | Jei norite apsaugoti, palikti be licencijos |
+| Ar skelbti prototipą internete (pvz., GitHub Pages)? | Bus matomas visiems | Įjungti, kai peržiūrėsite tekstus |
+
+## Paskyros, raktai, mokamos paslaugos
+
+| Kas | Kam | Pastaba |
+|---|---|---|
+| Serveris (hostingas) ir domenas | API ir bendri duomenys tarp klientų ir servisų | Duomenys ES |
+| SMS ir el. pašto teikėjas | pranešimai, patvirtinimo kodai | mokama |
+| Nuotraukų saugykla | dabar nuotraukos yra duomenų bazėje | reikės augant |
+| VIN dekodavimo paslauga | automobilio duomenys pagal VIN | dažniausiai mokama |
+| Dalių katalogo prieiga | dalių numeriai ir suderinamumas | licencija |
+| Licencijuotas mokėjimų teikėjas | mokėjimai, platformai nelaikant pinigų | sutartis |
+
+Raktų nedėkite į repozitoriją – ji vieša. Jiems skirtos aplinkos arba hostingo „secrets“ nuostatos.
+
+## Patikrinti su teisininku ar oficialiuose šaltiniuose
+
+Sąrašas – [PLANAS.md](../PLANAS.md#patikrinti-prieš-paleidžiant-teisiniai-ir-faktiniai-klausimai).
+
+## Techniniai darbai prieš tikrus vartotojus (galiu padaryti, kai bus sprendimai)
+
+- Paskyros ir sąsajos prijungimas prie API (dabar naršyklė ir serveris turi atskirus duomenis).
+- Užklausų dažnio ribojimas: `POST /api/bylos` dabar atviras visiems.
+- Raktų atšaukimas ir galiojimas; HTTPS per tarpinį serverį.
+- Webhook pakartojimai ir apsauga nuo DNS perrišimo (riboti serverio išeinantį tinklą).
+- Atsarginės duomenų bazės kopijos; perėjimas prie PostgreSQL, jei reikės.
+- Nuotraukų EXIF: naršyklė jas perkoduoja ir metaduomenis pašalina, o per API įkeltas serveris priima kaip yra.
+- Komentarų moderavimas: dabartinis žodžių filtras tik pirmas barjeras.
