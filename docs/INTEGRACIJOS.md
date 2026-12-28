@@ -40,6 +40,14 @@ Yra dviejų rūšių raktai:
 
 Raktų atšaukimo ir galiojimo termino dar nėra.
 
+## Žyma „patikrinta“
+
+Ją suteikia tik platformos administratorius komanda, po rankinio patikrinimo. Nei sąsajoje, nei API tokios galimybės nėra.
+
+```bash
+npm run serveris -- patikrinti TIEKEJO_ID "Kas tikrino" "Šaltinis" "Rastas įrašas"
+```
+
 ## Webhook
 
 `PUT /api/webhook {"url": "https://..."}` grąžina paslaptį. Kiekvienas pranešimas yra `{"ivykis","bylaId","laikas"}`,

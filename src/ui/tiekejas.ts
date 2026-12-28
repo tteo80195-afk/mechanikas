@@ -1,4 +1,4 @@
-import { arPatikrinta, atstumasKm, galiTeiktiSamata, matoLentoje, MIESTAI } from '../domain/atranka';
+import { atstumasKm, galiTeiktiSamata, matoLentoje, MIESTAI } from '../domain/atranka';
 import { galiojanti, trukstaIrodymu, vertintiPakeitima } from '../domain/byla';
 import { DalykineKlaida, vietineData } from '../domain/pagalbines';
 import { eurai, skaitytiX100, skirtumoTekstas, suma } from '../domain/pinigai';
@@ -29,6 +29,7 @@ function parinkiklis(visi: Tiekejas[], t: Tiekejas): Html {
 function susietiParinkikli(ctx: Ctx, el: HTMLElement): void {
   el.querySelector<HTMLSelectElement>('[data-tiekejas]')?.addEventListener('change', (e) => {
     localStorage.setItem(RAKTAS, (e.target as HTMLSelectElement).value);
+    ctx.isvalytiPranesima();
     void ctx.perpiesti();
   });
 }
@@ -162,17 +163,7 @@ export async function servisas(ctx: Ctx): Promise<Vaizdas> {
             html`<label class="varnele"><input type="checkbox" name="spec" value="${v}">${x}</label>`)}</fieldset>
           <button class="mygtukas pilnas">Registruoti</button>
         </form></details>
-
-      <details class="korta"><summary>Rankinis patikrinimas (administratoriui)</summary>
-        ${arPatikrinta(t)
-          ? html`<p>Patikrino ${t.patikrinimas!.kasTikrino}, ${t.patikrinimas!.data}. Šaltinis: ${t.patikrinimas!.saltinis}, įrašas: ${t.patikrinimas!.irasas}.</p>`
-          : html`<p class="pastaba">Žyma „patikrinta“ suteikiama tik ranka suradus tiekėją viešame paslaugų teikėjų sąraše (GPAIS deklaracijos – patikrinti, koks tai sąrašas). Prototipe ši forma niekuo neapsaugota.</p>
-          <form id="patikrinimas" novalidate>
-            <label>Kas tikrino<input name="kas"></label>
-            <label>Šaltinis<input name="saltinis" placeholder="Sąrašo pavadinimas ar adresas"></label>
-            <label>Rastas įrašas (numeris, pavadinimas)<input name="irasas"></label>
-            <button class="mygtukas pilnas antrinis">Pažymėti „patikrinta“</button>
-          </form>`}</details>`,
+`,
 
     susieti(el) {
       susietiParinkikli(ctx, el);
@@ -190,13 +181,6 @@ export async function servisas(ctx: Ctx): Promise<Vaizdas> {
         ctx.pranesti('Tiekėjas įregistruotas (be žymos „patikrinta“).');
         await ctx.perpiesti();
         window.scrollTo(0, 0);
-      });
-      forma(ctx, el, '#patikrinimas', async (d) => {
-        await ctx.p.pazymetiPatikrinta(t.id, {
-          data: vietineData(new Date()), kasTikrino: tekstas(d, 'kas'),
-          saltinis: tekstas(d, 'saltinis'), irasas: tekstas(d, 'irasas'),
-        });
-        await ctx.perpiesti();
       });
     },
   };

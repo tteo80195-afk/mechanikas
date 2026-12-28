@@ -12,6 +12,7 @@ export interface Ctx {
   eiti(hash: string): void;
   perpiesti(): Promise<void>;
   pranesti(tekstas: string): void;
+  isvalytiPranesima(): void;
 }
 
 export interface Vaizdas {
@@ -132,7 +133,8 @@ export async function vykdyti(ctx: Ctx, el: HTMLElement, veiksmas: () => Promise
     if (!(e instanceof DalykineKlaida || (e instanceof Error && e.constructor.name === 'VersijosKonfliktas'))) console.error(e);
     klaida.textContent = e instanceof Error ? e.message : String(e);
     klaida.scrollIntoView({ block: 'nearest' });
-    ctx.pranesti(klaida.textContent);
+    // Jei vartotojas jau perėjo kitur, senos formos klaidos nerodome.
+    if (el.isConnected) ctx.pranesti(klaida.textContent);
   } finally {
     mygtukai.forEach((m) => (m.disabled = false));
   }

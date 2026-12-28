@@ -50,10 +50,17 @@ async function paleisti(): Promise<void> {
       clearTimeout(Number(el.dataset.laikmatis));
       el.dataset.laikmatis = String(setTimeout(() => el.classList.remove('matomas'), 3500));
     },
+    isvalytiPranesima() {
+      const el = document.getElementById('pranesimas')!;
+      clearTimeout(Number(el.dataset.laikmatis));
+      el.textContent = '';
+      el.classList.remove('matomas');
+    },
   };
 
   async function piesti(naujasPuslapis: boolean): Promise<void> {
     const sitas = ++eiles;
+    if (naujasPuslapis) ctx.isvalytiPranesima();
     const hash = location.hash || '#/klientas';
     const rasta = MARSRUTAI.find(([r]) => r.test(hash));
     let v: Vaizdas;

@@ -33,6 +33,7 @@ async function eiti(hash) {
   await page.locator('main').waitFor();
 }
 const tekstas = (t) => page.getByText(t).first().waitFor();
+const pranesimas = () => page.locator('#pranesimas').textContent();
 const mygtukas = (t) => page.getByRole('button', { name: t });
 
 async function foto(pavadinimas) {
@@ -147,6 +148,14 @@ try {
   await pf.locator('[name=priezastis]').fill('Diskai plonesni už leistiną ribą.');
   await pf.getByRole('button', { name: 'Siųsti klientui' }).click();
   await tekstas('būtina nuotrauka');
+  assert.match(await pranesimas(), /būtina nuotrauka/);
+  await eiti(`#/klientas/byla/${id}`);
+  await tekstas('Patvirtinti darbai');
+  assert.equal(await pranesimas(), '', 'klaidos pranešimas turi dingti pakeitus vaizdą');
+  await eiti(`#/servisas/byla/${id}`);
+  await page.getByText('Reikia papildomo darbo').click();
+  await eilute(pf, 'dalis', { pavadinimas: 'Priekiniai diskai', tipas: 'originali', kiekis: '2', kaina: '35,50' });
+  await pf.locator('[name=priezastis]').fill('Diskai plonesni už leistiną ribą.');
   await pf.locator('[name=foto]').setInputFiles(await foto('diskas'));
   await pf.getByRole('button', { name: 'Siųsti klientui' }).click();
   await tekstas('Laukiama, kol klientas atsakys');
@@ -202,18 +211,22 @@ try {
   await eiti('#/servisas');
   const [csv] = await Promise.all([page.waitForEvent('download'), page.locator('#csv').click()]);
   assert.match(await readFile(await csv.path(), 'utf8'), /Priekiniai diskai/);
-  await page.getByText('Rankinis patikrinimas').click();
-  await page.locator('[name=kas]').fill('Testuotojas');
-  await page.locator('[name=saltinis]').fill('DEMO šaltinis');
-  await page.locator('[name=irasas]').fill('DEMO-123');
-  await mygtukas('Pažymėti „patikrinta“').click();
-  await page.locator('.zyma.patikrinta').waitFor();
+  // Žymos „patikrinta“ tiekėjas pats sau užsidėti negali
+  assert.equal(await page.getByText('Rankinis patikrinimas').count(), 0, 'patikrinimo forma neturi būti serviso vaizde');
+  assert.equal(await page.locator('#patikrinimas').count(), 0);
+  assert.equal(await page.locator('.zyma.patikrinta').count(), 0);
   await ekranas('servisas', true);
   await page.getByText('Naujas tiekėjas').click();
   await page.locator('#naujas [name=pavadinimas]').fill('DEMO Naujas „Bandomasis“');
   await page.locator('#naujas input[value=stabdziai]').check();
   await mygtukas('Registruoti').click();
   await tekstas('Tiekėjas įregistruotas');
+  await page.getByText('Naujas tiekėjas').click();
+  await mygtukas('Registruoti').click();
+  await page.locator('#naujas .klaida', { hasText: 'Įrašykite pavadinimą' }).waitFor();
+  await kaip('demo-servisas');
+  await page.locator('#naujas .klaida').waitFor({ state: 'detached' });
+  assert.equal(await pranesimas(), '', 'klaidos pranešimas turi dingti pakeitus tiekėją');
 
   await eiti(`#/servisas/spausdinti/${id}`);
   await mygtukas('Spausdinti / išsaugoti PDF').waitFor();
