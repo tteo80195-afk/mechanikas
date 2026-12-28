@@ -1,0 +1,118 @@
+import type { Saugykla } from '../data/saugykla';
+import { arPatikrinta, MIESTAI } from '../domain/atranka';
+import * as byla from '../domain/byla';
+import { faktai } from '../domain/faktai';
+import { naujasId, reikia } from '../domain/pagalbines';
+import type { Byla, Patikrinimas, Tiekejas } from '../domain/tipai';
+
+/**
+ * Komandos virš saugyklos. Naršyklės sąsaja ir server/ naudoja tą pačią klasę,
+ * todėl taisyklės abiejose vietose vienodos.
+ */
+export class Paslauga {
+  constructor(private s: Saugykla, private laikrodis: () => Date = () => new Date()) {}
+
+  get saugykla(): Saugykla {
+    return this.s;
+  }
+
+  async bylos(): Promise<Byla[]> {
+    return (await this.s.bylos()).sort((a, b) => b.sukurta.localeCompare(a.sukurta));
+  }
+
+  async byla(id: string): Promise<Byla> {
+    const b = await this.s.byla(id);
+    reikia(b, 'Byla nerasta.');
+    return b;
+  }
+
+  /** Abėcėlės tvarka: už vietą sąraše mokėti negalima. */
+  async tiekejai(): Promise<Tiekejas[]> {
+    return (await this.s.tiekejai()).sort((a, b) => a.pavadinimas.localeCompare(b.pavadinimas, 'lt'));
+  }
+
+  async tiekejas(id: string): Promise<Tiekejas> {
+    const t = (await this.s.tiekejai()).find((x) => x.id === id);
+    reikia(t, 'Tiekėjas nerastas.');
+    return t;
+  }
+
+  async faktai(tiekejasId: string) {
+    return faktai(await this.s.bylos(), tiekejasId);
+  }
+
+  async nuotrauka(dataUrl: string): Promise<string> {
+    reikia(/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(dataUrl), 'Netinkamas nuotraukos formatas.');
+    const id = naujasId();
+    await this.s.pridetiNuotrauka({ id, dataUrl, ikelta: this.laikrodis().toISOString() });
+    return id;
+  }
+
+  async sukurtiByla(n: byla.NaujaByla): Promise<Byla> {
+    return this.s.issaugotiByla(byla.sukurtiByla(n, this.laikrodis()));
+  }
+
+  private async keisti(id: string, f: (b: Byla, dabar: Date) => Byla): Promise<Byla> {
+    return this.s.issaugotiByla(f(await this.byla(id), this.laikrodis()));
+  }
+
+  async pateiktiSamata(bylaId: string, tiekejasId: string, s: byla.NaujaSamata) {
+    const t = await this.tiekejas(tiekejasId);
+    return this.keisti(bylaId, (b, d) => byla.pateiktiSamata(b, t, s, d));
+  }
+  patvirtintiSamata(bylaId: string, samataId: string, matytaSumaCt: number) {
+    return this.keisti(bylaId, (b, d) => byla.patvirtintiSamata(b, samataId, matytaSumaCt, d));
+  }
+  siulytiPakeitima(bylaId: string, tiekejasId: string, p: byla.NaujasPakeitimas) {
+    return this.keisti(bylaId, (b, d) => byla.siulytiPakeitima(b, tiekejasId, p, d));
+  }
+  atsakytiIPakeitima(bylaId: string, pakeitimasId: string, taip: boolean, matytaSumaCt: number) {
+    return this.keisti(bylaId, (b, d) => byla.atsakytiIPakeitima(b, pakeitimasId, taip, matytaSumaCt, d));
+  }
+  irasytiIrodymus(bylaId: string, tiekejasId: string, i: byla.NaujiIrodymai) {
+    return this.keisti(bylaId, (b, d) => byla.irasytiIrodymus(b, tiekejasId, i, d));
+  }
+  uzbaigti(bylaId: string, tiekejasId: string, u: Parameters<typeof byla.uzbaigti>[2]) {
+    return this.keisti(bylaId, (b, d) => byla.uzbaigti(b, tiekejasId, u, d));
+  }
+  nurodytiSumoketaSuma(bylaId: string, sumaCt: number) {
+    return this.keisti(bylaId, (b, d) => byla.nurodytiSumoketaSuma(b, sumaCt, d));
+  }
+  atsaukti(bylaId: string) {
+    return this.keisti(bylaId, byla.atsaukti);
+  }
+  prasytiAntrosNuomones(bylaId: string, samataId: string, rodytiSamata: boolean) {
+    return this.keisti(bylaId, (b, d) => byla.prasytiAntrosNuomones(b, samataId, rodytiSamata, d));
+  }
+  async pateiktiNuomone(bylaId: string, tiekejasId: string, tekstas: string) {
+    const t = await this.tiekejas(tiekejasId);
+    return this.keisti(bylaId, (b, d) => byla.pateiktiNuomone(b, t, tekstas, d));
+  }
+  async pasiulytiDali(bylaId: string, tiekejasId: string, p: Parameters<typeof byla.pasiulytiDali>[2]) {
+    const t = await this.tiekejas(tiekejasId);
+    return this.keisti(bylaId, (b, d) => byla.pasiulytiDali(b, t, p, d));
+  }
+  palikti(bylaId: string, tekstas: string) {
+    return this.keisti(bylaId, (b, d) => byla.palikti(b, tekstas, d));
+  }
+  atsakyti(bylaId: string, tiekejasId: string, tekstas: string) {
+    return this.keisti(bylaId, (b, d) => byla.atsakyti(b, tiekejasId, tekstas, d));
+  }
+
+  async registruotiTiekeja(t: Omit<Tiekejas, 'id' | 'demo' | 'patikrinimas'>): Promise<Tiekejas> {
+    reikia(t.pavadinimas.trim(), 'Įrašykite pavadinimą.');
+    reikia(MIESTAI[t.miestas], 'Pasirinkite miestą.');
+    reikia(t.specializacijos.length, 'Pažymėkite bent vieną specializaciją.');
+    reikia(t.spindulysKm > 0 && t.spindulysKm <= 500, 'Atstumas turi būti nuo 1 iki 500 km.');
+    const naujas: Tiekejas = { ...t, id: naujasId(), demo: false };
+    await this.s.issaugotiTiekeja(naujas);
+    return naujas;
+  }
+
+  /** Tik platformos administratoriui, po rankinio patikrinimo. */
+  async pazymetiPatikrinta(tiekejasId: string, patikrinimas: Patikrinimas): Promise<void> {
+    const t = { ...(await this.tiekejas(tiekejasId)), patikrinimas };
+    reikia(arPatikrinta(t), 'Užpildykite visus patikrinimo laukus.');
+    await this.s.issaugotiTiekeja(t);
+  }
+}
