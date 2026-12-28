@@ -1,3 +1,4 @@
+import type { ManoByla } from '../domain/mano';
 import { PasenesVaizdas } from '../domain/pagalbines';
 import type { Byla, Nuotrauka, Tiekejas } from '../domain/tipai';
 
@@ -21,6 +22,15 @@ export interface Saugykla {
   trintiByla(byla: Byla): Promise<void>;
   /** Pakeičia bylą nuasmeninta (ir jos žurnalą) bei ištrina nurodytas nuotraukas. */
   nuasmenintiByla(byla: Byla, trinamosNuotraukos: string[]): Promise<Byla>;
+}
+
+/** Vairuotojo savarankiškos bylos – tik naršyklėje, serverio saugykla jų neturi. */
+export interface ManoSaugykla extends Pick<Saugykla, 'nuotrauka' | 'pridetiNuotrauka'> {
+  manoBylos(): Promise<ManoByla[]>;
+  manoByla(id: string): Promise<ManoByla | undefined>;
+  issaugotiManoByla(b: ManoByla): Promise<ManoByla>;
+  /** Ištrina bylą ir jos nuotraukas. */
+  trintiManoByla(b: ManoByla): Promise<void>;
 }
 
 export class VersijosKonfliktas extends PasenesVaizdas {

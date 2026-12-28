@@ -36,6 +36,9 @@ const AXE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.mi
 
 /** WCAG A ir AA patikra (kontrastas, etiketės, pavadinimai). Vykdoma per evaluate, todėl CSP neliečiama. */
 export async function prieinamumas(page, vieta) {
+  // Du tokie patys id: įvykis prisikabintų ne prie to mygtuko (taip buvo su „Atsisiųsti kopiją“).
+  const kartojasi = await page.evaluate(() => [...document.querySelectorAll('[id]')].map((e) => e.id).filter((id, n, a) => a.indexOf(id) !== n));
+  assert.deepEqual(kartojasi, [], `${vieta}: pasikartojantys id`);
   await page.evaluate(`if (!window.axe) { ${AXE} }`);
   const radiniai = await page.evaluate(async () => (await window.axe.run(document, {
     runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice'] },

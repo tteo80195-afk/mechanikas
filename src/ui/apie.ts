@@ -11,6 +11,7 @@ export async function apie(ctx: Ctx): Promise<Vaizdas> {
   const bylos = await ctx.p.klientoBylos().catch(() => []);
   const dabar = new Date();
   const laukia = bylos.filter((b) => laukiaKliento(b, dabar)).length;
+  const manu = (await ctx.mano.sarasas().catch(() => [])).length;
   return {
     skirtukas: 'pradzia',
     antraste: 'Mechanikas',
@@ -18,12 +19,24 @@ export async function apie(ctx: Ctx): Promise<Vaizdas> {
       <h2 class="didelis">Remonto byla: kas sutarta, kas padaryta ir kiek kainuoja</h2>
       <p>Sąmata, jūsų patvirtinimai, nuotraukos ir galutinė suma – vienoje vietoje.</p>
       ${laukia > 0 && html`<a class="korta svarbu" href="#/klientas"><b>Laukia jūsų patvirtinimo: ${laukia}</b> – atidaryti bylas</a>`}
-      <a class="mygtukas pilnas" href="#/klientas/naujas">Aprašyti gedimą</a>
+      <a class="mygtukas pilnas" href="${manu ? '#/mano' : '#/mano/nauja'}">Atiduodu automobilį į servisą</a>
+      <p class="pastaba">Veikia su bet kuriuo servisu: įsirašote, ką sutarėte, ir turite įrodymus. Įrašai lieka tik šiame telefone.</p>
+      <a class="mygtukas pilnas antrinis" href="#/klientas/naujas">Aprašyti gedimą</a>
       <a class="mygtukas pilnas antrinis" href="#/lenta">Esu servisas ar meistras</a>
       <p class="pastaba">Tai bandomoji versija: tiekėjai su žyma DEMO išgalvoti, tikrų paskyrų nėra,
         SMS ir el. laiškai nesiunčiami, pinigai per šią programą nejuda.</p>
 
-      <section class="korta"><h2>Vairuotojui</h2>
+      <section class="korta"><h2>Servisas programa nesinaudoja</h2>
+        <ol class="zingsniai">
+          <li>Įsirašote serviso pavadinimą, pasakytą sumą ir terminą, nufotografuojate popierinę sąmatą.</li>
+          <li>Perduodami automobilį nufotografuojate kėbulą, ridą ir kurą.</li>
+          <li>Kai skambina dėl papildomo darbo – įrašote, ko prašė, kiek ir ką atsakėte. Programa paruošia žinutę, kurią išsiunčiate patys.</li>
+          <li>Atsiimdami įrašote sąskaitą ir matote, kuo ji skiriasi nuo sutartos sumos.</li>
+        </ol>
+        <p class="pastaba">Tai jūsų įrašai, servisas jų nepatvirtina. Jie nerodomi niekam kitam – jokių vertinimų ar serviso pavadinimų neskelbiame.</p>
+      </section>
+
+      <section class="korta"><h2>Kai servisas naudojasi programa: vairuotojui</h2>
         <ol class="zingsniai">
           <li>Aprašote gedimą ir, jei norite, pridedate nuotraukas. Jas mato tiekėjai, todėl nefotografuokite dokumentų ar žmonių.</li>
           <li>Tiekėjas pateikia sąmatą: diagnozė, kiekviena dalis (nauja originali, analogas ar naudota) ir darbas (valandos × įkainis).</li>

@@ -1,5 +1,8 @@
 import { Paslauga } from '../app/paslauga';
 import { DalykineKlaida } from '../domain/pagalbines';
+import {
+  ATSAKYMAI, BUDAI, IRASU_TIPAI, KURAS, SENOS_DALYS_MAN, type ManoByla, type ManoIrasas,
+} from '../domain/mano';
 import { SPECIALIZACIJOS, type Byla, type Eilute, type Nuotrauka, type Tiekejas } from '../domain/tipai';
 
 /** Visi naršyklės režimo duomenys vienoje vietoje. */
@@ -7,6 +10,7 @@ export interface Duomenys {
   tiekejai: Tiekejas[];
   bylos: Byla[];
   nuotraukos: Nuotrauka[];
+  manoBylos: ManoByla[];
 }
 
 export interface Atkuriama {
@@ -215,6 +219,42 @@ function byla(x: unknown, tiekejai: Set<string>): Byla {
   });
 }
 
+function manoIrasas(x: unknown): ManoIrasas {
+  const i = obj(x, 'įrašas');
+  const tipas = viena(i.tipas, IRASU_TIPAI, 'įrašo tipas');
+  const sk = (v: unknown, k: string) => gal(v, (z) => sveikas(z, k));
+  const bendra = {
+    id: id(i.id, 'įrašas'), irasyta: tekstas(i.irasyta, 'data'), ivyko: tekstas(i.ivyko, 'data'),
+    pastaba: tekstas(i.pastaba, 'pastaba'), nuotraukos: ids(i.nuotraukos, 'nuotraukos'),
+    atsaukta: gal(i.atsaukta, (z) => tekstas(z, 'data')),
+  };
+  const savi = {
+    samata: () => ({
+      sumaCt: sk(i.sumaCt, 'suma'), terminas: gal(i.terminas, (z) => tekstas(z, 'data')), budas: viena(i.budas, BUDAI, 'būdas'),
+    }),
+    perdavimas: () => ({ rida: sk(i.rida, 'rida'), kuras: gal(i.kuras, (z) => viena(z, KURAS, 'kuras')) }),
+    skambutis: () => ({
+      prase: tekstas(i.prase, 'skambutis'), sumaCt: sk(i.sumaCt, 'suma'), atsakymas: viena(i.atsakymas, ATSAKYMAI, 'atsakymas'),
+      atsakyta: gal(i.atsakyta, (z) => tekstas(z, 'data')),
+    }),
+    pastaba: () => ({}),
+    atsiemimas: () => ({
+      sumaCt: sveikas(i.sumaCt, 'suma'), rida: sk(i.rida, 'rida'), senosDalys: viena(i.senosDalys, SENOS_DALYS_MAN, 'senos dalys'),
+    }),
+  };
+  return be({ tipas, ...bendra, ...savi[tipas]() }) as ManoIrasas;
+}
+
+function manoByla(x: unknown): ManoByla {
+  const b = obj(x, 'mano byla');
+  return {
+    id: id(b.id, 'byla'), versija: sveikas(b.versija, 'versija'), sukurta: tekstas(b.sukurta, 'data'),
+    servisas: tekstas(b.servisas, 'servisas'), servisoTel: tekstas(b.servisoTel, 'telefonas'),
+    automobilis: tekstas(b.automobilis, 'automobilis'), darbas: tekstas(b.darbas, 'darbas'),
+    noriuSenuDaliu: logine(b.noriuSenuDaliu, 'senos dalys'), irasai: sarasas(b.irasai, manoIrasas, 'įrašai'),
+  };
+}
+
 export function skaitytiKopija(turinys: string): Duomenys {
   let d: O;
   try {
@@ -228,7 +268,11 @@ export function skaitytiKopija(turinys: string): Duomenys {
       Paslauga.tikrintiDataUrl(n.dataUrl);
       return { id: id(n.id, 'nuotrauka'), dataUrl: n.dataUrl, ikelta: tekstas(n.ikelta, 'data') };
     }, 'nuotraukos');
-    return { tiekejai, nuotraukos, bylos: sarasas(d.bylos, (b) => byla(b, zinomi), 'bylos') };
+    return {
+      tiekejai, nuotraukos, bylos: sarasas(d.bylos, (b) => byla(b, zinomi), 'bylos'),
+      // Senesnėse kopijose savarankiškų bylų dar nebuvo.
+      manoBylos: d.manoBylos === undefined ? [] : sarasas(d.manoBylos, manoByla, 'mano bylos'),
+    };
   } catch (e) {
     const kas = e instanceof Netinka || e instanceof DalykineKlaida ? ` (${e.message})` : '';
     throw new DalykineKlaida(`Failas netinka atkūrimui${kas}. Niekas nepakeista.`);

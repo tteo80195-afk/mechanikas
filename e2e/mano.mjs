@@ -1,0 +1,185 @@
+// Savarankiška vairuotojo byla: nuo pradžios ekrano iki suvestinės, be jokio serviso programoje.
+import assert from 'node:assert/strict';
+import { mkdir, readFile } from 'node:fs/promises';
+import { paleisti, padejejai, prieinamumas } from './bendra.mjs';
+
+const EKRANAI = new URL('./ekranai/', import.meta.url).pathname;
+await mkdir(EKRANAI, { recursive: true });
+const t = await paleisti(4180);
+const SERVISAS = 'Garažas prie turgaus';
+try {
+  const page = await t.naujasLangas();
+  const h = padejejai(page, t.baze);
+  const { eiti, tekstas, mygtukas, patikrintiPloti, foto } = h;
+  const uzklausos = [];
+  page.on('request', (r) => uzklausos.push(`${r.url()} ${r.postData() ?? ''}`));
+  const ekranas = async (v) => {
+    await prieinamumas(page, v);
+    await patikrintiPloti(v);
+    await page.screenshot({ path: `${EKRANAI}mano-${v}.png`, fullPage: true });
+  };
+  const forma = (id) => page.locator(`#${id}`);
+  /** Atskleidžia suskleistą skyrių, jei jis dar suskleistas. */
+  const atskleisti = async (pavadinimas) => {
+    const d = page.locator('details', { has: page.getByText(pavadinimas, { exact: true }) }).first();
+    if (!(await d.evaluate((x) => x.open))) await d.locator('summary').click();
+  };
+
+  // Vienas aiškus mygtukas pradžios ekrane
+  await eiti('#/');
+  await page.getByRole('link', { name: 'Atiduodu automobilį į servisą' }).click();
+  const nf = forma('mano-nauja');
+  await nf.waitFor();
+  await mygtukas('Išsaugoti').click();
+  await nf.locator('.klaida', { hasText: 'pavadinimą' }).waitFor();
+  await nf.locator('[name=servisas]').fill(SERVISAS);
+  await nf.locator('[name=tel]').fill('+370 600 00000');
+  await nf.locator('[name=automobilis]').fill('VW Golf TEST001');
+  await nf.locator('[name=darbas]').fill('Cypia priekiniai stabdžiai.');
+  await nf.locator('[name=senos]').check();
+  await nf.locator('[name=suma]').fill('120');
+  await nf.locator('[name=samatos-foto]').setInputFiles(await foto('sąmata'));
+  await ekranas('nauja');
+  await mygtukas('Išsaugoti').click();
+  await tekstas('Įrašė vairuotojas, servisas nepatvirtino. Tik šiame telefone.');
+  const id = page.url().split('/').pop();
+
+  // Perdavimas (atskleistas iš karto)
+  const pf = forma('mano-perdavimas');
+  await pf.locator('[name=rida]').fill('150 000');
+  await pf.locator('[name=kuras]').selectOption('puse');
+  await pf.locator('[name=foto]').setInputFiles(await foto('kėbulas'));
+  await pf.getByRole('button', { name: 'Įrašyti perdavimą' }).click();
+  await pf.waitFor({ state: 'detached' });
+  await tekstas('Servise');
+
+  // Skambutis: be atsakymo neįrašoma; įrašius „dar neatsakiau“ – atsakoma vėliau
+  await atskleisti('Servisas siūlo papildomą darbą ar didina kainą');
+  const sf = forma('mano-skambutis');
+  await sf.locator('[name=prase]').fill('Keisti priekinius diskus');
+  await sf.locator('[name=suma]').fill('80');
+  await sf.getByRole('button', { name: 'Įrašyti siūlymą' }).click();
+  await sf.locator('.klaida', { hasText: 'ką atsakėte' }).waitFor();
+  await sf.getByLabel('Dar neatsakiau').check();
+  await sf.getByRole('button', { name: 'Įrašyti siūlymą' }).click();
+  await tekstas('Neatsakytų siūlymų: 1.');
+  await page.getByRole('button', { name: 'Sutinku', exact: true }).click();
+  await tekstas('Iš viso sutarta');
+  const zinute = page.locator('.zinute', { has: page.locator('textarea') }).first();
+  await zinute.locator('summary').click();
+  assert.match(await zinute.locator('textarea').inputValue(), /sutinku su „Keisti priekinius diskus“, papildomai 80,00/);
+  assert.match(await zinute.getByRole('link', { name: 'Atidaryti SMS' }).getAttribute('href'), /^sms:\+37060000000\?&body=D/);
+
+  // Atsiėmimas ir skirtumas
+  await atskleisti('Atsiimu automobilį');
+  const af = forma('mano-atsiemimas');
+  await af.locator('[name=suma]').fill('250');
+  await af.getByLabel('Negavau').check();
+  await af.locator('[name=foto]').setInputFiles(await foto('sąskaita'));
+  await af.getByRole('button', { name: 'Įrašyti atsiėmimą' }).click();
+  await tekstas('didesnė, nei sutarėte');
+  assert.match(await page.locator('.palyginimas').innerText(), /50,00/);
+  await ekranas('byla');
+
+  // Klaidingas įrašas atšaukiamas, bet lieka matomas ir nebeskaičiuojamas
+  page.once('dialog', (d) => d.accept());
+  await page.locator('article', { hasText: 'Automobilis atsiimtas' }).getByRole('button', { name: /atšaukti/ }).click();
+  await tekstas('Atšaukta');
+  assert.equal(await page.locator('.palyginimas').count(), 0);
+  await atskleisti('Atsiimu automobilį');
+  await af.locator('[name=suma]').fill('230');
+  await af.getByLabel('Atgavau').check();
+  await af.getByRole('button', { name: 'Įrašyti atsiėmimą' }).click();
+  await tekstas('didesnė, nei sutarėte');
+
+  // Suvestinė ginčui
+  await page.getByRole('link', { name: 'Suvestinė ginčui' }).click();
+  await mygtukas('Spausdinti / išsaugoti PDF').waitFor();
+  const s = await page.locator('.suvestine').innerText();
+  for (const x of [SERVISAS, 'servisas nepatvirtino', 'Keisti priekinius diskus', 'Atšaukta', '230,00', '150000 km']) assert.ok(s.includes(x), x);
+  assert.ok(await page.locator('.suvestine img').evaluateAll((a) => a.length >= 3 && a.every((i) => i.naturalWidth > 0)));
+  await ekranas('suvestine');
+
+  // Išlieka perkrovus; matoma „Klientas“ skirtuke; eksportas
+  await eiti('#/klientas');
+  await tekstas(SERVISAS);
+  await ekranas('sarasas');
+  await eiti(`#/mano/byla/${id}`);
+  const [f] = await Promise.all([page.waitForEvent('download'), page.locator('#eksportas').click()]);
+  const json = JSON.parse(await readFile(await f.path(), 'utf8'));
+  assert.equal(json.byla.servisas, SERVISAS);
+  assert.ok(json.nuotraukos.length >= 3 && json.nuotraukos.every(Boolean));
+
+  // Niekur kitur šio remonto nėra
+  await eiti('#/lenta');
+  assert.ok(!(await page.locator('main').innerText()).includes('Golf'));
+  await eiti('#/servisas');
+  assert.ok(!(await page.locator('main').innerText()).includes(SERVISAS));
+  assert.deepEqual(uzklausos.filter((u) => /Gara|Golf/.test(decodeURIComponent(u))), [], 'serviso pavadinimas niekur nesiunčiamas');
+
+  // Serverio režimas: įrašai lieka vietoje ir prie serverio nesikreipiama dėl jų
+  await page.evaluate(() => localStorage.setItem('mechanikas.rezimas', 'serveris'));
+  uzklausos.length = 0;
+  await page.reload();
+  await eiti(`#/mano/byla/${id}`);
+  await tekstas('didesnė, nei sutarėte');
+  await page.locator('article img[src^="data:"]').first().waitFor();
+  assert.deepEqual(uzklausos.filter((u) => u.includes('/api/')), []);
+  await page.evaluate(() => localStorage.removeItem('mechanikas.rezimas'));
+  await page.reload();
+
+  // Atsarginė kopija apima ir šiuos įrašus: ištrynus atkuriama su nuotraukomis
+  await eiti('#/klientas');
+  await atskleisti('Atsarginė kopija');
+  const [k] = await Promise.all([page.waitForEvent('download'), mygtukas('Atsisiųsti kopiją').click()]);
+  const kopija = await readFile(await k.path());
+
+  // Ištrynimas
+  await eiti(`#/mano/byla/${id}`);
+  await atskleisti('Ištrinti bylą');
+  await mygtukas('Ištrinti bylą').click();
+  await forma('mano-istrinti').locator('.klaida', { hasText: 'atkurti nebus galima' }).waitFor();
+  await page.locator('#mano-istrinti [name=supratau]').check();
+  await mygtukas('Ištrinti bylą').click();
+  await tekstas('Įrašų dar nėra.');
+
+  await eiti('#/klientas');
+  await atskleisti('Atsarginė kopija');
+  await page.locator('#atkurti [name=failas]').setInputFiles({ name: 'kopija.json', mimeType: 'application/json', buffer: kopija });
+  await page.locator('#atkurti [name=supratau]').check();
+  await page.getByRole('button', { name: 'Atkurti', exact: true }).click();
+  await tekstas('Duomenys atkurti.');
+  await eiti(`#/mano/byla/${id}`);
+  await tekstas('didesnė, nei sutarėte');
+  await page.locator('article img[src^="data:"]').first().waitFor();
+
+  // Senos versijos duomenų bazė (be savarankiškų bylų) atnaujinama neprarandant įrašų
+  const sena = await (await t.kitaNarsykle()).newPage();
+  sena.on('pageerror', (e) => t.klaidos.push(e.message));
+  await sena.goto(`${t.baze}manifest.webmanifest`);
+  await sena.evaluate(() => new Promise((ok, klaida) => {
+    const r = indexedDB.open('mechanikas', 1);
+    r.onupgradeneeded = () => ['bylos', 'tiekejai', 'nuotraukos'].forEach((l) => r.result.createObjectStore(l, { keyPath: 'id' }));
+    r.onerror = () => klaida(r.error);
+    r.onsuccess = () => {
+      const tx = r.result.transaction('tiekejai', 'readwrite');
+      tx.objectStore('tiekejai').put({
+        id: 'senas', pavadinimas: 'Sena paskyra', vaidmuo: 'autoservisas', miestas: 'Kaunas', spindulysKm: 10, specializacijos: ['stabdziai'], demo: true,
+      });
+      tx.oncomplete = () => { r.result.close(); ok(); };
+    };
+  }));
+  await sena.goto(`${t.baze}#/mano/nauja`);
+  await sena.locator('[name=servisas]').fill('Kitas garažas');
+  await sena.locator('[name=automobilis]').fill('Testas');
+  await sena.locator('[name=darbas]').fill('Tepalai.');
+  await sena.getByRole('button', { name: 'Išsaugoti' }).click();
+  await sena.getByText('servisas nepatvirtino').first().waitFor();
+  await sena.goto(`${t.baze}#/servisas`);
+  await sena.locator('main').getByText('Sena paskyra').first().waitFor();
+
+  assert.deepEqual(t.klaidos, []);
+  console.log('Gerai: savarankiška vairuotojo byla 360×640 ekrane.');
+} finally {
+  await t.baigti();
+}

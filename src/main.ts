@@ -3,17 +3,18 @@ import { Paslauga } from './app/paslauga';
 import { AtmintiesSaugykla } from './data/atmintis';
 import type { Atkuriama } from './data/atsargine';
 import { uzpildytiDemo } from './data/demo';
-import { bylosNuotraukos } from './domain/byla';
 import { IndexedDbSaugykla } from './data/indexeddb';
-import type { Saugykla } from './data/saugykla';
+import type { ManoSaugykla, Saugykla } from './data/saugykla';
+import { ManoPaslauga } from './app/mano';
 import type { Komandos } from './app/komandos';
 import { ServerioPaslauga } from './data/serveris';
 import { REZIMAS, serveris } from './ui/serveris';
 import { islaikytiIvestis } from './ui/islaikymas';
-import { atsisiusti, ikeltiNuotraukas, type Ctx, type Vaizdas } from './ui/bendri';
+import { ikeltiNuotraukas, type Ctx, type Vaizdas } from './ui/bendri';
 import { html } from './ui/html';
 import { apie } from './ui/apie';
 import { bylosVaizdas, naujas, pradzia } from './ui/klientas';
+import { manoBylaVaizdas, manoNauja, manoSarasas, manoSuvestine } from './ui/mano';
 import { suvestine } from './ui/suvestine';
 import { lenta, lentosByla, profilis, servisas, servisoByla } from './ui/tiekejas';
 
@@ -23,6 +24,10 @@ const MARSRUTAI: [RegExp, (ctx: Ctx, id: string) => Promise<Vaizdas>][] = [
   [/^#\/$/, apie],
   [/^#\/klientas$/, pradzia],
   [/^#\/serveris$/, serveris],
+  [/^#\/mano$/, manoSarasas],
+  [/^#\/mano\/nauja$/, manoNauja],
+  [/^#\/mano\/byla\/(\w+)$/, manoBylaVaizdas],
+  [/^#\/mano\/suvestine\/(\w+)$/, manoSuvestine],
   [/^#\/klientas\/naujas$/, naujas],
   [/^#\/klientas\/byla\/(\w+)$/, bylosVaizdas],
   [/^#\/lenta$/, lenta],
@@ -37,23 +42,23 @@ const MARSRUTAI: [RegExp, (ctx: Ctx, id: string) => Promise<Vaizdas>][] = [
 async function paleisti(): Promise<void> {
   const saknis = document.getElementById('app')!;
   const serveryje = localStorage.getItem(REZIMAS) === 'serveris' ? new ServerioPaslauga(localStorage) : undefined;
-  let saugykla: Saugykla | undefined;
-  let vietine: Paslauga | undefined;
-  let kopijos: Atkuriama | undefined;
+  // Vietinė saugykla reikalinga ir serverio režime: vairuotojo savarankiškos bylos į serverį nesiunčiamos.
+  let saugykla: Saugykla & Atkuriama & ManoSaugykla;
   let laikina = false;
+  try {
+    saugykla = await IndexedDbSaugykla.atidaryti(DB);
+  } catch {
+    saugykla = new AtmintiesSaugykla();
+    laikina = true;
+  }
+  let vietine: Paslauga | undefined;
   if (!serveryje) {
-    try {
-      saugykla = await IndexedDbSaugykla.atidaryti(DB);
-    } catch {
-      saugykla = new AtmintiesSaugykla();
-      laikina = true;
-    }
-    kopijos = saugykla as Saugykla & Atkuriama;
     // Pilna saugykla neturi sustabdyti programos – esamas bylas vis tiek galima peržiūrėti.
     await uzpildytiDemo(saugykla, new Date()).catch((e) => console.warn(e.message));
     vietine = new Paslauga(saugykla);
   }
   const p: Komandos = serveryje ?? vietine!;
+  const mano = new ManoPaslauga(saugykla);
 
   let eiles = 0;
   let perejimai = 0;
@@ -64,8 +69,9 @@ async function paleisti(): Promise<void> {
   let siuntimas = { laikas: -Infinity, x: 0, y: 0 };
   const ctx: Ctx = {
     p,
+    mano,
     serveris: serveryje,
-    kopijos,
+    kopijos: saugykla,
     eiti: (h) => { location.hash = h; },
     perpiesti: (svarus) => piesti(false, svarus),
     leistiKartoti: () => { siuntimas.laikas = -Infinity; },
@@ -146,7 +152,6 @@ async function paleisti(): Promise<void> {
         : `Prototipas: duomenys tik šioje naršyklėje${laikina ? ' ir dings uždarius (saugykla neprieinama)' : ''}.`} DEMO tiekėjai išgalvoti.</aside>
       <main>${v.turinys}
         ${hash === '#/klientas' && vietine ? html`<footer>
-          <button class="nuoroda" id="kopija">Atsisiųsti savo duomenų kopiją (JSON)</button>
           <button class="nuoroda" id="isvalyti">Ištrinti visus šios naršyklės duomenis</button></footer>` : ''}
       </main>
       <nav class="apacia">${skirtukas('klientas', 'Klientas')}${skirtukas('lenta', 'Darbų lenta')}${skirtukas('servisas', 'Servisas')}</nav>`.s;
@@ -161,12 +166,6 @@ async function paleisti(): Promise<void> {
       });
     }
     v.susieti?.(main);
-    main.querySelector('#kopija')?.addEventListener('click', async () => {
-      const bylos = await vietine!.bylos();
-      const ids = new Set(bylos.flatMap(bylosNuotraukos));
-      const nuotraukos = await Promise.all([...ids].map((id) => saugykla!.nuotrauka(id)));
-      atsisiusti('mechanikas-kopija.json', JSON.stringify({ bylos, tiekejai: await p.tiekejai(), nuotraukos }), 'application/json');
-    });
     main.querySelector('#isvalyti')?.addEventListener('click', () => {
       if (!confirm('Ištrinti visas bylas ir nuotraukas šioje naršyklėje? Atkurti nebus galima.')) return;
       const r = indexedDB.deleteDatabase(DB);
@@ -177,7 +176,10 @@ async function paleisti(): Promise<void> {
     // Perėjus į kitą vaizdą ekrano skaitytuvas perskaito antraštę, o klaviatūra tęsia nuo pradžios.
     if (naujasPuslapis && perejimai) saknis.querySelector('h1')!.focus({ preventScroll: true });
     if (atnaujinimas) ctx.pranesti('Duomenys atnaujinti.');
-    await ikeltiNuotraukas(main, p);
+    // Savarankiškų bylų nuotraukos yra vietoje ir tada, kai kitos – serveryje.
+    await ikeltiNuotraukas(main, {
+      nuotraukaPagalId: async (id) => (await p.nuotraukaPagalId(id).catch(() => undefined)) ?? mano.nuotraukaPagalId(id),
+    });
     main.dispatchEvent(new CustomEvent('nuotraukos-ikeltos'));
   }
 

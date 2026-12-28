@@ -1,4 +1,5 @@
 import type { Komandos } from '../app/komandos';
+import type { ManoPaslauga } from '../app/mano';
 import type { Atkuriama } from '../data/atsargine';
 import type { ServerioPaslauga } from '../data/serveris';
 import { arPatikrinta } from '../domain/atranka';
@@ -11,10 +12,12 @@ import { html, type Html } from './html';
 
 export interface Ctx {
   p: Komandos;
+  /** Savarankiškos vairuotojo bylos – visada vietinės. */
+  mano: ManoPaslauga;
   /** Yra tik serverio režime. */
   serveris?: ServerioPaslauga;
   /** Yra tik naršyklės režime: visų duomenų kopija ir atkūrimas. */
-  kopijos?: Atkuriama;
+  kopijos: Atkuriama;
   eiti(hash: string): void;
   /** svarus – nepalikti formose įvestų duomenų (pvz., pakeitus tiekėją). */
   perpiesti(svarus?: boolean): Promise<void>;
@@ -129,7 +132,7 @@ export function nuotraukos(ids: string[], aprasas = 'Nuotrauka'): Html {
     html`<figure><img data-foto="${id}" alt="${aprasas} ${n + 1} iš ${ids.length}"><figcaption></figcaption></figure>`)}</div>`;
 }
 
-export async function ikeltiNuotraukas(el: HTMLElement, p: Komandos): Promise<void> {
+export async function ikeltiNuotraukas(el: HTMLElement, p: Pick<Komandos, 'nuotraukaPagalId'>): Promise<void> {
   await Promise.all(Array.from(el.querySelectorAll<HTMLImageElement>('img[data-foto]'), async (img) => {
     const n = await p.nuotraukaPagalId(img.dataset.foto!).catch(() => undefined);
     if (!n) return;

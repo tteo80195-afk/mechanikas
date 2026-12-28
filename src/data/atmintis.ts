@@ -1,9 +1,11 @@
 import { bylosNuotraukos } from '../domain/byla';
 import type { Atkuriama, Duomenys } from './atsargine';
 import type { Byla, Nuotrauka, Tiekejas } from '../domain/tipai';
-import { VersijosKonfliktas, type Saugykla } from './saugykla';
+import { manoNuotraukos, type ManoByla } from '../domain/mano';
+import { VersijosKonfliktas, type ManoSaugykla, type Saugykla } from './saugykla';
 
-export class AtmintiesSaugykla implements Saugykla, Atkuriama {
+export class AtmintiesSaugykla implements Saugykla, Atkuriama, ManoSaugykla {
+  private m = new Map<string, ManoByla>();
   private b = new Map<string, Byla>();
   private t = new Map<string, Tiekejas>();
   private n = new Map<string, Nuotrauka>();
@@ -33,14 +35,34 @@ export class AtmintiesSaugykla implements Saugykla, Atkuriama {
   private tikrintiVersija(byla: Byla) {
     if ((this.b.get(byla.id)?.versija ?? 0) !== byla.versija) throw new VersijosKonfliktas();
   }
+  async manoBylos() {
+    return structuredClone([...this.m.values()]);
+  }
+  async manoByla(id: string) {
+    return structuredClone(this.m.get(id));
+  }
+  async issaugotiManoByla(b: ManoByla) {
+    if ((this.m.get(b.id)?.versija ?? 0) !== b.versija) throw new VersijosKonfliktas();
+    const nauja = { ...structuredClone(b), versija: b.versija + 1 };
+    this.m.set(nauja.id, nauja);
+    return structuredClone(nauja);
+  }
+  async trintiManoByla(b: ManoByla) {
+    if (this.m.get(b.id)?.versija !== b.versija) throw new VersijosKonfliktas();
+    this.m.delete(b.id);
+    for (const id of manoNuotraukos(b)) this.n.delete(id);
+  }
   async viskas() {
-    return structuredClone({ tiekejai: [...this.t.values()], bylos: [...this.b.values()], nuotraukos: [...this.n.values()] });
+    return structuredClone({
+      tiekejai: [...this.t.values()], bylos: [...this.b.values()], nuotraukos: [...this.n.values()], manoBylos: [...this.m.values()],
+    });
   }
   async pakeistiViska(d: Duomenys) {
     const k = structuredClone(d);
     this.t = new Map(k.tiekejai.map((x) => [x.id, x]));
     this.b = new Map(k.bylos.map((x) => [x.id, x]));
     this.n = new Map(k.nuotraukos.map((x) => [x.id, x]));
+    this.m = new Map(k.manoBylos.map((x) => [x.id, x]));
   }
   async tiekejai() {
     return structuredClone([...this.t.values()]);

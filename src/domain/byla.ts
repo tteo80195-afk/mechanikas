@@ -63,9 +63,9 @@ export function normalizuotiNr(nr: string): string {
 /* Ribos saugo nuo klaidų įvedant ir nuo reikšmių, kurių nebeįmanoma tiksliai suskaičiuoti ar nuskaityti. */
 const MAX_EILUCIU = 100;
 const MAX_KIEKIS_X100 = 1_000_000;
-const MAX_KAINA_CT = 1_000_000_000;
+export const MAX_KAINA_CT = 1_000_000_000;
 const MAX_SUMA_CT = 10_000_000_000;
-const MAX_RIDA = 10_000_000;
+export const MAX_RIDA = 10_000_000;
 const MAX_GARANTIJA_MEN = 120;
 /* Ribos nuo neriboto augimo: kiekvienas įrašymas perrašo visą bylą. */
 const MAX_SAMATOS_VERSIJU = 20;

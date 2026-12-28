@@ -76,6 +76,9 @@ summary { font-weight: 700; cursor: pointer; padding: 11px 0; min-height: 44px; 
 .palyginimas.gerai { color: var(--gerai); }
 .palyginimas.blogai, .klaida { color: var(--blogai); }
 .klaida { font-weight: 600; scroll-margin: 80px 0 90px; }
+.savi { background: var(--demesys-fonas); color: var(--demesys); border-radius: 10px; padding: 8px 12px; font-weight: 700; font-size: .9rem; }
+.atsaukta { text-decoration: line-through; }
+.zinute textarea { font-size: .95rem; }
 .kreipinys + .kreipinys { border-top: 1px solid var(--linija, #dde3ea); margin-top: 12px; padding-top: 12px; }
 .klaida:empty, .palyginimas:empty { display: none; }
 

@@ -12,6 +12,7 @@ import {
   sumuJuosta, tekstas, tiekejoVardas, zurnalas, type Ctx, type Vaizdas,
 } from './bendri';
 import { fotoLaukas, fotoVietos, irasytiNuotraukas } from './formos';
+import { manoKorta } from './mano';
 import { html, type Html } from './html';
 
 function korta(b: Byla): Html {
@@ -29,26 +30,28 @@ export async function pradzia(ctx: Ctx): Promise<Vaizdas> {
   // Laukiančios kliento atsakymo – viršuje.
   const bylos = (await ctx.p.klientoBylos()).sort((a, b) => Number(!laukiaKliento(a, dabar)) - Number(!laukiaKliento(b, dabar)));
   const laukia = bylos.filter((b) => laukiaKliento(b, dabar)).length;
+  const manos = await ctx.mano.sarasas();
   return {
     skirtukas: 'klientas',
     antraste: 'Mano remonto bylos',
     turinys: html`
       <a class="mygtukas pilnas" href="#/klientas/naujas">Aprašyti gedimą</a>
+      <a class="mygtukas pilnas antrinis" href="${manos.length ? '#/mano' : '#/mano/nauja'}">Remontas servise, kurio čia nėra</a>
+      ${manos.length > 0 && html`<h2>Mano įrašai apie servisus</h2>${manos.map(manoKorta)}<h2>Bylos su sąmatomis programoje</h2>`}
       ${laukia > 0 && html`<p class="korta svarbu"><b>Laukia jūsų patvirtinimo: ${laukia}</b></p>`}
       ${bylos.length ? bylos.map(korta) : html`<p class="pastaba">Bylų dar nėra.</p>`}
-      ${ctx.kopijos && html`<details class="korta"><summary>Atsarginė kopija</summary>
-        <p class="pastaba">Duomenys yra tik šioje naršyklėje: ją išvalius ar pametus telefoną, jie dingsta. Kopijos faile yra
-          vardai, telefonai, numeriai ir nuotraukos – laikykite jį saugiai.</p>
+      <details class="korta"><summary>Atsarginė kopija</summary>
+        <p class="pastaba">${ctx.serveris ? 'Kopijoje – tik tai, kas saugoma šioje naršyklėje, pvz., jūsų įrašai apie servisus.' : 'Duomenys yra tik šioje naršyklėje.'}
+          Ją išvalius ar pametus telefoną, jie dingsta. Kopijos faile yra vardai, telefonai, numeriai ir nuotraukos – laikykite jį saugiai.</p>
         <button type="button" class="mygtukas pilnas antrinis" id="kopija">Atsisiųsti kopiją</button>
         <form id="atkurti"><label>Atkurti iš kopijos failo<input type="file" name="failas" accept="application/json,.json"></label>
           <label class="varnele"><input type="checkbox" name="supratau">Supratau: visi dabartiniai duomenys šioje naršyklėje bus pakeisti kopijos duomenimis.</label>
           <button class="mygtukas pilnas antrinis">Atkurti</button></form>
-      </details>`}
+      </details>
       <p class="pastaba"><a href="#/">Kaip tai veikia</a></p>
       <p class="pastaba"><a href="#/serveris">${ctx.serveris ? 'Serverio nustatymai ir raktai' : 'Vietinis serveris (bandymams)'}</a></p>`,
     susieti(el) {
-      const kopijos = ctx.kopijos;
-      if (!kopijos) return;
+      const { kopijos } = ctx;
       el.querySelector('#kopija')!.addEventListener('click', async () => {
         const dabar = new Date();
         atsisiusti(`mechanikas-kopija-${vietineData(dabar)}.json`, iKopija(await kopijos.viskas(), dabar), 'application/json');

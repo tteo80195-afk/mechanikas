@@ -44,7 +44,13 @@ try {
   await h.eiti('#/klientas');
   await atidaryti('Atsarginė kopija');
   await prieinamumas(page, 'atsarginė kopija');
+  let failu = 0;
+  const skaiciuoti = () => failu++;
+  page.on('download', skaiciuoti);
   const kopija = await atsisiuntimas('Atsisiųsti kopiją');
+  await page.waitForTimeout(500);
+  page.off('download', skaiciuoti);
+  assert.equal(failu, 1, 'vienas paspaudimas – vienas failas');
   await writeFile(`${LAIKINAS}kopija.json`, kopija);
   await writeFile(`${LAIKINAS}bloga.json`, '{"programa":"kita"}');
   const bylu = await irasuSkaicius(page, 'bylos');
