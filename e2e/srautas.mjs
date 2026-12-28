@@ -110,6 +110,12 @@ try {
   await sf.getByRole('button', { name: 'Pateikti sąmatą' }).click();
   await tekstas('Keisti sąmatą');
 
+  // Klientas iš pradžios ekrano mato, kad laukiama jo patvirtinimo
+  await eiti('#/');
+  await page.getByRole('link', { name: /Laukia jūsų patvirtinimo: 1/ }).click();
+  await page.locator('.zyma.laukia').first().waitFor();
+  await ekranas('klientas-laukia', true);
+
   // 7. Antra nuomonė ir dalių pasiūlymas
   await eiti(`#/klientas/byla/${id}`);
   await page.getByText('Prašyti antros nuomonės').first().click();

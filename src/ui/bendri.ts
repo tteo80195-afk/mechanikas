@@ -2,7 +2,7 @@ import type { Komandos } from '../app/komandos';
 import type { Atkuriama } from '../data/atsargine';
 import type { ServerioPaslauga } from '../data/serveris';
 import { arPatikrinta } from '../domain/atranka';
-import { arGalioja, atviraGarantija, galiojanti } from '../domain/byla';
+import { arGalioja, atviraGarantija, galiojanti, laukiaKliento } from '../domain/byla';
 import type { Faktai } from '../domain/faktai';
 import { DalykineKlaida, PasenesVaizdas, vietineData } from '../domain/pagalbines';
 import { eilutesSuma, eurai, skaicius, skirtumoTekstas, suma } from '../domain/pinigai';
@@ -67,7 +67,8 @@ export function kreipinioEiga(g: GarantinisKreipinys): Html {
   </div>`;
 }
 
-export function busena(b: Byla): Html {
+export function busena(b: Byla, klientui = false): Html {
+  if (klientui && laukiaKliento(b, new Date())) return html`<span class="zyma laukia">Laukia jūsų patvirtinimo</span>`;
   if (atviraGarantija(b)) return html`<span class="zyma demesys">Garantinis kreipinys</span>`;
   if (b.pakeitimai.some((p) => p.busena === 'laukia')) return html`<span class="zyma demesys">Laukia kliento patvirtinimo</span>`;
   const aktyvios = b.samatos.filter((s) => s.busena === 'aktyvi');

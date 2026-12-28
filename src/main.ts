@@ -217,6 +217,9 @@ async function paleisti(): Promise<void> {
     void piesti(true);
   });
   await piesti(true);
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch((e) => console.warn(e.message));
+  }
 }
 
 void paleisti();

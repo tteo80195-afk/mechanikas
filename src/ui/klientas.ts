@@ -1,7 +1,7 @@
 import { MIESTAI } from '../domain/atranka';
 import { iKopija, skaitytiKopija } from '../data/atsargine';
 import {
-  atviraGarantija, bylosNuotraukos, galiojanti, garantijosTerminai, normalizuotiNr, pranestiGarantini, sukurtiByla, vertintiPakeitima,
+  atviraGarantija, bylosNuotraukos, galiojanti, garantijosTerminai, laukiaKliento, normalizuotiNr, pranestiGarantini, sukurtiByla, vertintiPakeitima,
 } from '../domain/byla';
 import { DalykineKlaida, vietineData } from '../domain/pagalbines';
 import { eurai, skaitytiX100, skirtumoTekstas, suma } from '../domain/pinigai';
@@ -16,8 +16,8 @@ import { html, type Html } from './html';
 
 function korta(b: Byla): Html {
   const g = galiojanti(b);
-  return html`<a class="korta" href="#/klientas/byla/${b.id}">
-    <div class="eile"><strong>${b.automobilis.marke} ${b.automobilis.modelis}</strong>${busena(b)}</div>
+  return html`<a class="korta${laukiaKliento(b, new Date()) ? ' svarbu' : ''}" href="#/klientas/byla/${b.id}">
+    <div class="eile"><strong>${b.automobilis.marke} ${b.automobilis.modelis}</strong>${busena(b, true)}</div>
     <small>${b.automobilis.valstybinisNr} · ${SPEC[b.specializacija]} · ${b.miestas}${b.demo ? ' · DEMO' : ''}</small>
     <p class="trumpai">${b.aprasymas}</p>
     ${g && html`<span class="suma">${eurai(b.uzbaigimas?.galutineSumaCt ?? g.sumaCt)}</span>`}
@@ -25,12 +25,16 @@ function korta(b: Byla): Html {
 }
 
 export async function pradzia(ctx: Ctx): Promise<Vaizdas> {
-  const bylos = await ctx.p.klientoBylos();
+  const dabar = new Date();
+  // Laukiančios kliento atsakymo – viršuje.
+  const bylos = (await ctx.p.klientoBylos()).sort((a, b) => Number(!laukiaKliento(a, dabar)) - Number(!laukiaKliento(b, dabar)));
+  const laukia = bylos.filter((b) => laukiaKliento(b, dabar)).length;
   return {
     skirtukas: 'klientas',
     antraste: 'Mano remonto bylos',
     turinys: html`
       <a class="mygtukas pilnas" href="#/klientas/naujas">Aprašyti gedimą</a>
+      ${laukia > 0 && html`<p class="korta svarbu"><b>Laukia jūsų patvirtinimo: ${laukia}</b></p>`}
       ${bylos.length ? bylos.map(korta) : html`<p class="pastaba">Bylų dar nėra.</p>`}
       ${ctx.kopijos && html`<details class="korta"><summary>Atsarginė kopija</summary>
         <p class="pastaba">Duomenys yra tik šioje naršyklėje: ją išvalius ar pametus telefoną, jie dingsta. Kopijos faile yra
@@ -207,13 +211,16 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
     antraste: `${b.automobilis.marke} ${b.automobilis.modelis}`,
     atgal: '#/klientas',
     turinys: html`
-      <div class="eile">${busena(b)}<small>${b.automobilis.valstybinisNr} · ${b.miestas}${b.demo ? ' · DEMO' : ''}</small></div>
+      <div class="eile">${busena(b, true)}<small>${b.automobilis.valstybinisNr} · ${b.miestas}${b.demo ? ' · DEMO' : ''}</small></div>
+      ${laukiaKliento(b, new Date()) === 'samata' && html`<div class="korta svarbu"><p><b>Laukia jūsų patvirtinimo:</b> gauta sąmata.
+        Kol nepatvirtinote, servisas darbų neturėtų pradėti.</p>
+        <button type="button" class="mygtukas pilnas antrinis" data-prie-samatu>Peržiūrėti sąmatą</button></div>`}
       ${laukia && pakeitimoKorta(laukia, b.patvirtinimas!.sumaCt)}
       ${sumuJuosta(b)}
 
       <section class="korta"><h2>Gedimas</h2><p>${b.aprasymas}</p>${b.nuotraukos.length ? nuotraukos(b.nuotraukos, 'Gedimo nuotrauka') : ''}</section>
 
-      ${b.busena === 'atvira' && html`<h2>Sąmatos</h2>${samatos.length ? samatos
+      ${b.busena === 'atvira' && html`<h2 id="samatos" tabindex="-1">Sąmatos</h2>${samatos.length ? samatos
         : html`<p class="pastaba">Dar niekas nepateikė sąmatos. Ją gali pateikti tiekėjas iš skirtuko „Darbų lenta“.</p>`}`}
 
       ${b.antraNuomone && html`<section class="korta"><h2>Antra nuomonė</h2>
@@ -292,6 +299,11 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
       </details>`,
 
     susieti(el) {
+      el.querySelector('[data-prie-samatu]')?.addEventListener('click', () => {
+        const h = el.querySelector<HTMLElement>('#samatos')!;
+        h.scrollIntoView();
+        h.focus({ preventScroll: true });
+      });
       forma(ctx, el, '[data-tvirtinti]', async (d, f) => {
         if (!d.get('sutinku')) throw new DalykineKlaida('Pažymėkite, kad patvirtinate sumą.');
         await ctx.p.patvirtintiSamata(b.id, f.dataset.tvirtinti!, Number(f.dataset.suma));

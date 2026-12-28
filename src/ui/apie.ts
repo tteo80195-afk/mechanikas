@@ -1,3 +1,4 @@
+import { laukiaKliento } from '../domain/byla';
 import type { Ctx, Vaizdas } from './bendri';
 import { html } from './html';
 
@@ -5,13 +6,18 @@ import { html } from './html';
  * Pradinis puslapis. Rašoma tik tai, ką sistema iš tikrųjų daro, ir pasakoma, ko ji negali.
  * Teisiniai teiginiai – tik su žyma „patikrinti“.
  */
-export async function apie(_ctx: Ctx): Promise<Vaizdas> {
+export async function apie(ctx: Ctx): Promise<Vaizdas> {
+  // Įdiegta programa atsidaro čia, todėl laukiantys patvirtinimai matomi iš karto. Nepasiekus serverio – tiesiog nerodomi.
+  const bylos = await ctx.p.klientoBylos().catch(() => []);
+  const dabar = new Date();
+  const laukia = bylos.filter((b) => laukiaKliento(b, dabar)).length;
   return {
     skirtukas: 'pradzia',
     antraste: 'Mechanikas',
     turinys: html`
       <h2 class="didelis">Remonto byla: kas sutarta, kas padaryta ir kiek kainuoja</h2>
       <p>Sąmata, jūsų patvirtinimai, nuotraukos ir galutinė suma – vienoje vietoje.</p>
+      ${laukia > 0 && html`<a class="korta svarbu" href="#/klientas"><b>Laukia jūsų patvirtinimo: ${laukia}</b> – atidaryti bylas</a>`}
       <a class="mygtukas pilnas" href="#/klientas/naujas">Aprašyti gedimą</a>
       <a class="mygtukas pilnas antrinis" href="#/lenta">Esu servisas ar meistras</a>
       <p class="pastaba">Tai bandomoji versija: tiekėjai su žyma DEMO išgalvoti, tikrų paskyrų nėra,
@@ -48,6 +54,13 @@ export async function apie(_ctx: Ctx): Promise<Vaizdas> {
           <li>Paklauskite, kokia garantija dalims ir darbui ir ką daryti, jei gedimas pasikartos.</li>
           <li>Atsiimdami palyginkite sąskaitą su patvirtinta suma ir pasiimkite sąskaitą ar kvitą.</li>
         </ul>
+      </section>
+
+      <section class="korta"><h2>Telefone</h2>
+        <p>Programą galima įdiegti: naršyklės meniu pasirinkite „Pridėti prie pradžios ekrano“ (ar „Įdiegti“).
+          Atidaryta bent kartą, ji veikia ir be interneto – naršyklės režimu viskas saugoma telefone.</p>
+        <p class="pastaba">Įsidiekite prieš pradėdami vesti bylas: kai kuriuose telefonuose įdiegta programa turi atskirą
+          saugyklą (patikrinti). Duomenis galima perkelti per atsarginę kopiją.</p>
       </section>
 
       <section class="korta"><h2>Teisės ir ginčai</h2>

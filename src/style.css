@@ -38,6 +38,7 @@ main { max-width: 640px; margin: 0 auto; padding: 12px 12px calc(84px + env(safe
 .zyma { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: .75rem; font-weight: 700; background: #e7ebf1; color: var(--blankus); }
 .zyma.vykdoma { background: #dfeaff; color: var(--akcentas); }
 .zyma.uzbaigta, .zyma.patikrinta { background: #dcf2e6; color: var(--gerai); }
+.zyma.laukia { background: #7a4a00; color: #fff; }
 .zyma.demesys, .zyma.demo { background: var(--demesys-fonas); color: var(--demesys); }
 
 label { display: block; margin: 10px 0; font-weight: 600; font-size: .9rem; min-width: 0; }

@@ -526,6 +526,14 @@ export function atsakyti(byla: Byla, tiekejasId: string, tekstas: string, dabar:
   return b;
 }
 
+/** Ko iš kliento dar laukiama: atsakymo į pakeitimą ar sąmatos patvirtinimo. */
+export function laukiaKliento(b: Byla, dabar: Date): 'pakeitimas' | 'samata' | undefined {
+  if (b.nuasmeninta) return undefined;
+  if (b.busena === 'vykdoma' && b.pakeitimai.some((p) => p.busena === 'laukia')) return 'pakeitimas';
+  if (b.busena === 'atvira' && b.samatos.some((s) => s.busena === 'aktyvi' && arGalioja(s, dabar))) return 'samata';
+  return undefined;
+}
+
 /* ---------- Garantiniai kreipiniai ---------- */
 
 const MAX_KREIPINIU = 10;

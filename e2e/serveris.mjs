@@ -87,7 +87,7 @@ async function atsinaujinimas() {
   await k.tekstas('Laukiu sąmatos.');
   await samata('50');
   await kliento.locator('.apacia a', { hasText: 'Klientas' }).click();
-  await kliento.locator('.korta', { hasText: 'Trečias' }).locator('.zyma', { hasText: 'Yra sąmata' }).waitFor();
+  await kliento.locator('.korta', { hasText: 'Trečias' }).locator('.zyma', { hasText: 'Laukia jūsų patvirtinimo' }).waitFor();
   await kliento.locator('.korta', { hasText: 'Trečias' }).click();
   await kliento.locator('[data-tvirtinti] input[type=checkbox]').check();
   await k.mygtukas('Patvirtinti sąmatą').click();
