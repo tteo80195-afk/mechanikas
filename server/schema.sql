@@ -57,7 +57,9 @@ CREATE TABLE IF NOT EXISTS samatos (
   diagnoze TEXT NOT NULL,
   galioja_iki TEXT NOT NULL,
   pabaigos_data TEXT NOT NULL,
-  busena TEXT NOT NULL CHECK (busena IN ('aktyvi','pakeista','patvirtinta','nepasirinkta'))
+  busena TEXT NOT NULL CHECK (busena IN ('aktyvi','pakeista','patvirtinta','nepasirinkta')),
+  garantija_dalims INTEGER,
+  garantija_darbui INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS patvirtinimai (
@@ -66,7 +68,10 @@ CREATE TABLE IF NOT EXISTS patvirtinimai (
   tiekejas_id TEXT NOT NULL REFERENCES tiekejai(id),
   laikas TEXT NOT NULL,
   suma_ct INTEGER NOT NULL CHECK (suma_ct >= 0),
-  pabaigos_data TEXT NOT NULL
+  pabaigos_data TEXT NOT NULL,
+  garantija_dalims INTEGER,
+  garantija_darbui INTEGER,
+  nori_senu INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS pakeitimai (

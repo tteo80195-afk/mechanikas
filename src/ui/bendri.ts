@@ -7,7 +7,7 @@ import { arGalioja, atviraGarantija, galiojanti, laukiaKliento } from '../domain
 import type { Faktai } from '../domain/faktai';
 import { DalykineKlaida, PasenesVaizdas, vietineData } from '../domain/pagalbines';
 import { eilutesSuma, eurai, skaicius, skirtumoTekstas, suma } from '../domain/pinigai';
-import type { Byla, DaliesTipas, Eilute, GarantinisKreipinys, Specializacija, Tiekejas, Vaidmuo } from '../domain/tipai';
+import type { Byla, DaliesTipas, Eilute, GarantinisKreipinys, ZadamaGarantija, Specializacija, Tiekejas, Vaidmuo } from '../domain/tipai';
 import { html, type Html } from './html';
 
 export interface Ctx {
@@ -50,6 +50,11 @@ export const DALIES_TIPAS: Record<DaliesTipas, string> = {
   originali: 'nauja originali', analogas: 'analogas', naudota: 'naudota',
 };
 export const SENOS_DALYS = { grazintos: 'Grąžintos klientui', negrazintos: 'Negrąžintos', netaikoma: 'Netaikoma (dalys nekeistos)' };
+
+export function garantijaZodziais(g: ZadamaGarantija | undefined): string {
+  const men = (x: number | undefined) => (x === undefined ? 'nenurodyta' : x === 0 ? 'nesuteikiama' : `${x} mėn.`);
+  return `dalims ${men(g?.dalimsMen)}, darbui ${men(g?.darbuiMen)}`;
+}
 
 export const data = (t: string) => vietineData(new Date(t));
 export const laikas = (t: string) =>

@@ -6,7 +6,7 @@ import type { Byla, DaliesTipas, Eilute, GarantinisSprendimas, SenosDalys, Speci
 import { saskaituCsv } from '../integrations/csv';
 import { ics } from '../integrations/ics';
 import {
-  atsisiusti, busena, DALIES_TIPAS, data, eiluciuSarasas, faktaiTrumpai, forma, kreipinioEiga, laikas, nuotraukos, SENOS_DALYS, SPEC,
+  atsisiusti, busena, DALIES_TIPAS, data, eiluciuSarasas, faktaiTrumpai, forma, garantijaZodziais, kreipinioEiga, laikas, nuotraukos, SENOS_DALYS, SPEC,
   sumuJuosta, tekstas, tiekejoVardas, VAIDMUO, type Ctx, type Vaizdas,
 } from './bendri';
 import { eiluciuRedaktorius, fotoLaukas, fotoVietos, irasytiNuotraukas, skaitytiEilutes, susietiRedaktoriu } from './formos';
@@ -111,6 +111,9 @@ export async function lentosByla(ctx: Ctx, id: string): Promise<Vaizdas> {
           <p class="pastaba">Nurodykite galutines kainas su visais mokesčiais.</p>
           <label>Sąmata galioja iki<input type="date" name="galioja" min="${siandien}" value="${mano && mano.galiojaIki >= siandien ? mano.galiojaIki : poSavaites}"></label>
           <label>Žadu baigti iki<input type="date" name="pabaiga" min="${siandien}" value="${mano && mano.pabaigosData >= siandien ? mano.pabaigosData : ''}"></label>
+          <div class="du"><label>Garantija dalims, mėn.<input name="gd" inputmode="numeric" value="${mano?.garantija?.dalimsMen}"></label>
+            <label>Garantija darbui, mėn.<input name="gw" inputmode="numeric" value="${mano?.garantija?.darbuiMen}"></label></div>
+          <p class="pastaba">Nebūtina. Ką įrašysite, klientas matys ir galės palyginti.</p>
           <button class="mygtukas pilnas">${mano ? 'Atnaujinti sąmatą' : 'Pateikti sąmatą'}</button></form>`}`,
 
     susieti(el) {
@@ -118,9 +121,17 @@ export async function lentosByla(ctx: Ctx, id: string): Promise<Vaizdas> {
       const samataF = el.querySelector<HTMLFormElement>('#samata');
       if (samataF) susietiRedaktoriu(samataF);
       forma(ctx, el, '#samata', async (d, f) => {
+        const menesiai = (k: string) => {
+          const v = tekstas(d, k).replace(/\s/g, '');
+          if (v && !/^\d{1,3}$/.test(v)) throw new DalykineKlaida('Garantiją įrašykite mėnesiais, pvz., 12.');
+          return v ? Number(v) : undefined;
+        };
+        const dalimsMen = menesiai('gd');
+        const darbuiMen = menesiai('gw');
         await ctx.p.pateiktiSamata(b.id, t.id, {
           diagnoze: tekstas(d, 'diagnoze'), eilutes: skaitytiEilutes(f),
           galiojaIki: tekstas(d, 'galioja'), pabaigosData: tekstas(d, 'pabaiga'),
+          ...((dalimsMen !== undefined || darbuiMen !== undefined) && { garantija: { dalimsMen, darbuiMen } }),
         });
         ctx.pranesti('Sąmata išsiųsta klientui.');
         await ctx.perpiesti();
@@ -239,7 +250,9 @@ export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
       <div class="eile">${busena(b)}<small>${b.automobilis.valstybinisNr}${b.automobilis.vin ? ` · VIN ${b.automobilis.vin}` : ''}</small></div>
       <p>Klientas: <b>${b.klientas.vardas}</b>${b.klientas.telefonas && html` · <a href="tel:${b.klientas.telefonas}">${b.klientas.telefonas}</a>`}</p>
       ${sumuJuosta(b)}
-      <section class="korta"><h2>Patvirtinti darbai</h2>${eiluciuSarasas(g.eilutes, i.daliuNumeriai)}<p class="pastaba">Baigti iki ${g.pabaigosData}</p></section>
+      <section class="korta"><h2>Patvirtinti darbai</h2>${eiluciuSarasas(g.eilutes, i.daliuNumeriai)}<p class="pastaba">Baigti iki ${g.pabaigosData}</p>
+        ${b.patvirtinimas!.garantija && html`<p class="pastaba">Sąmatoje žadėjote garantiją: ${garantijaZodziais(b.patvirtinimas!.garantija)}.</p>`}
+        ${b.patvirtinimas!.noriSenuDaliu && html`<p class="savi">Klientas prašo grąžinti senas dalis.</p>`}</section>
 
       ${vykdoma && !laukia && atsakytas && html`<p class="korta${atsakytas.busena === 'atmesta' ? ' svarbu' : ''}">${atsakytas.busena === 'atmesta'
         ? `Klientas nesutiko su paskutiniu pakeitimu (${skirtumoTekstas(atsakytas.naujaSumaCt - atsakytas.ankstesneSumaCt)}). Lieka patvirtinta ${eurai(g.sumaCt)} – nepatvirtintų darbų nedarykite.`
@@ -268,8 +281,8 @@ export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
         ${truksta.length > 0 && html`<p class="pastaba">Dar trūksta: ${truksta.join(', ')}.</p>`}
         <label>Galutinė suma, €<input name="suma" inputmode="decimal" value="${(g.sumaCt / 100).toFixed(2).replace('.', ',')}" data-patvirtinta="${g.sumaCt}"></label>
         <p class="palyginimas" id="lyginimas"></p>
-        <div class="du"><label>Garantija dalims, mėn.<input name="gd" inputmode="numeric"></label>
-          <label>Garantija darbui, mėn.<input name="gw" inputmode="numeric"></label></div>
+        <div class="du"><label>Garantija dalims, mėn.<input name="gd" inputmode="numeric" value="${b.patvirtinimas!.garantija?.dalimsMen}"></label>
+          <label>Garantija darbui, mėn.<input name="gw" inputmode="numeric" value="${b.patvirtinimas!.garantija?.darbuiMen}"></label></div>
         <label>Ridos riba, km (nebūtina)<input name="km" inputmode="numeric"></label>
         <label>Garantijos sąlygos<textarea name="salygos" rows="2"></textarea></label>
         <button class="mygtukas pilnas">Užbaigti darbą</button></form>`}

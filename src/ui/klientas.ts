@@ -1,14 +1,14 @@
 import { MIESTAI } from '../domain/atranka';
 import { iKopija, skaitytiKopija } from '../data/atsargine';
 import {
-  atviraGarantija, bylosNuotraukos, galiojanti, garantijosTerminai, laukiaKliento, normalizuotiNr, pranestiGarantini, sukurtiByla, vertintiPakeitima,
+  arGalioja, atviraGarantija, bylosNuotraukos, galiojanti, garantijosTerminai, laukiaKliento, normalizuotiNr, pranestiGarantini, sukurtiByla, trumpesneUzZadeta, vertintiPakeitima,
 } from '../domain/byla';
 import { DalykineKlaida, vietineData } from '../domain/pagalbines';
-import { eurai, skaitytiX100, skirtumoTekstas, suma } from '../domain/pinigai';
+import { eurai, skaitytiX100, skaicius, skirtumoTekstas, suma } from '../domain/pinigai';
 import type { Byla, Pakeitimas, Samata, Specializacija, Tiekejas } from '../domain/tipai';
 import { bylosIvykiai, ics } from '../integrations/ics';
 import {
-  atsisiusti, busena, data, eiluciuSarasas, faktaiTrumpai, forma, kreipinioEiga, laikas, nuotraukos, SENOS_DALYS, SPEC,
+  atsisiusti, busena, DALIES_TIPAS, data, eiluciuSarasas, faktaiTrumpai, forma, garantijaZodziais, kreipinioEiga, laikas, nuotraukos, SENOS_DALYS, SPEC,
   sumuJuosta, tekstas, tiekejoVardas, zurnalas, type Ctx, type Vaizdas,
 } from './bendri';
 import { fotoLaukas, fotoVietos, irasytiNuotraukas } from './formos';
@@ -136,6 +136,38 @@ function pakeitimoKorta(p: Pakeitimas, pradineCt: number): Html {
   </section>`;
 }
 
+/** Tik faktai greta: nei „geriausios“, nei pigiausios neišskiriame. */
+function samatuPalyginimas(samatos: Samata[], tiekejai: Map<string, Tiekejas>): Html {
+  const raide = (n: number) => String.fromCharCode(65 + n);
+  const dalys = (s: Samata) => s.eilutes.filter((e) => e.rusis === 'dalis');
+  const darbai = (s: Samata) => s.eilutes.filter((e) => e.rusis === 'darbas');
+  const tipai = (s: Samata) => Object.entries(DALIES_TIPAS)
+    .map(([v, t]) => [t.toLowerCase(), dalys(s).filter((e) => e.daliesTipas === v).length] as const)
+    .filter(([, n]) => n > 0)
+    .map(([t, n]) => html`<div>${t}: ${n}</div>`);
+  const men = (x: number | undefined) => (x === undefined ? 'nenurodyta' : `${x} mėn.`);
+  const siandien = vietineData(new Date());
+  const eil: [string, (s: Samata) => unknown][] = [
+    ['Suma', (s) => html`<b>${eurai(suma(s.eilutes))}</b>`],
+    ['Dalys', (s) => eurai(suma(dalys(s)))],
+    ['Darbas', (s) => eurai(suma(darbai(s)))],
+    ['Darbo valandos', (s) => skaicius(darbai(s).reduce((x, e) => x + e.valandosX100, 0))],
+    ['Dalių tipas', (s) => (dalys(s).length ? tipai(s) : 'be dalių')],
+    ['Žada baigti', (s) => s.pabaigosData],
+    ['Galioja iki', (s) => (arGalioja(s, new Date()) ? s.galiojaIki : `nebegalioja (${s.galiojaIki < siandien ? s.galiojaIki : s.pabaigosData})`)],
+    ['Garantija dalims', (s) => men(s.garantija?.dalimsMen)],
+    ['Garantija darbui', (s) => men(s.garantija?.darbuiMen)],
+  ];
+  return html`<section class="korta"><h3 id="palyginimas">Palyginimas</h3>
+    <ul class="pastaba">${samatos.map((s, n) => html`<li><b>${raide(n)}</b> – ${tiekejai.get(s.tiekejasId)!.pavadinimas}</li>`)}</ul>
+    <div class="slinkti" role="region" aria-labelledby="palyginimas" tabindex="0"><table class="palyginti">
+      <thead><tr><td></td>${samatos.map((_, n) => html`<th scope="col">${raide(n)}</th>`)}</tr></thead>
+      <tbody>${eil.map(([pav, f]) => html`<tr><th scope="row">${pav}</th>${samatos.map((s) => html`<td>${f(s)}</td>`)}</tr>`)}</tbody>
+    </table></div>
+    <p class="pastaba">Servisai gali siūlyti skirtingus darbus – palyginkite ir diagnozes bei eilutes žemiau.</p>
+  </section>`;
+}
+
 async function samatosKorta(ctx: Ctx, b: Byla, s: Samata, t: Tiekejas): Promise<Html> {
   const viso = suma(s.eilutes);
   const siandien = vietineData(new Date());
@@ -147,10 +179,12 @@ async function samatosKorta(ctx: Ctx, b: Byla, s: Samata, t: Tiekejas): Promise<
     <h3>Diagnozė</h3><p>${s.diagnoze}</p>
     ${eiluciuSarasas(s.eilutes)}
     <p class="pastaba">Galioja iki ${s.galiojaIki} · žada baigti iki ${s.pabaigosData}</p>
+    <p class="pastaba">Žadama garantija: ${garantijaZodziais(s.garantija)}.</p>
     ${b.busena === 'atvira' && s.busena === 'aktyvi' && (negalioja
       ? html`<p class="klaida">${negalioja}</p>`
       : html`<form id="tvirtinti-${s.id}" data-tvirtinti="${s.id}" data-suma="${viso}">
           <label class="varnele"><input type="checkbox" name="sutinku">Patvirtinu ${eurai(viso)} ir pabaigą iki ${s.pabaigosData}. Brangiau – tik man dar kartą patvirtinus.</label>
+          <label class="varnele"><input type="checkbox" name="senos">Noriu atgauti senas dalis</label>
           <button class="mygtukas pilnas">Patvirtinti sąmatą</button>
         </form>`)}
     ${b.busena === 'atvira' && s.busena === 'aktyvi' && b.antraNuomone?.samataId !== s.id && html`<form id="antra-${s.id}" data-antra="${s.id}">
@@ -223,7 +257,9 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
 
       <section class="korta"><h2>Gedimas</h2><p>${b.aprasymas}</p>${b.nuotraukos.length ? nuotraukos(b.nuotraukos, 'Gedimo nuotrauka') : ''}</section>
 
-      ${b.busena === 'atvira' && html`<h2 id="samatos" tabindex="-1">Sąmatos</h2>${samatos.length ? samatos
+      ${b.busena === 'atvira' && html`<h2 id="samatos" tabindex="-1">Sąmatos</h2>
+        ${aktyvios.length > 1 && samatuPalyginimas(aktyvios, tiekejai)}
+        ${samatos.length ? samatos
         : html`<p class="pastaba">Dar niekas nepateikė sąmatos. Ją gali pateikti tiekėjas iš skirtuko „Darbų lenta“.</p>`}`}
 
       ${b.antraNuomone && html`<section class="korta"><h2>Antra nuomonė</h2>
@@ -242,7 +278,9 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
       ${g && vykdytojas && html`<section class="korta"><h2>Patvirtinti darbai</h2>
         <div>${tiekejoVardas(vykdytojas)}</div>
         ${eiluciuSarasas(g.eilutes, i.daliuNumeriai)}
-        <p class="pastaba">Patvirtinta ${laikas(b.patvirtinimas!.laikas)} · baigti iki ${g.pabaigosData}</p></section>
+        <p class="pastaba">Patvirtinta ${laikas(b.patvirtinimas!.laikas)} · baigti iki ${g.pabaigosData}</p>
+        ${b.patvirtinimas!.garantija && html`<p class="pastaba">Sąmatoje žadėta garantija: ${garantijaZodziais(b.patvirtinimas!.garantija)}.</p>`}
+        ${b.patvirtinimas!.noriSenuDaliu && html`<p class="pastaba">Paprašėte grąžinti senas dalis.</p>`}</section>
 
         <section class="korta"><h2>Įrodymai</h2>
           <h3>Prieš</h3>${nuotraukos(i.pries, 'Nuotrauka prieš remontą')}<h3>Po</h3>${nuotraukos(i.po, 'Nuotrauka po remonto')}
@@ -258,6 +296,9 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
           ${u.garantija.kmRiba ? html`<dt>Ridos riba</dt><dd>${u.garantija.kmRiba} km</dd>` : ''}
         </dl>
         <p>${u.garantija.salygos}</p>
+        ${trumpesneUzZadeta(b).length > 0 && html`<p class="palyginimas blogai">Trumpesnė, nei žadėta sąmatoje – ${trumpesneUzZadeta(b).join('; ')}.</p>`}
+        ${b.patvirtinimas!.noriSenuDaliu && html`<p class="${i.senosDalys === 'negrazintos' ? 'palyginimas blogai' : ''}">Prašėte senų dalių. Servisas nurodė: ${
+          i.senosDalys ? SENOS_DALYS[i.senosDalys].toLowerCase() : '—'}.</p>`}
         <p class="pastaba">Tai tiekėjo nurodytos sąlygos. Įstatyminės teisės gali būti platesnės (patikrinti).</p>
       </section>
 
@@ -309,7 +350,7 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
       });
       forma(ctx, el, '[data-tvirtinti]', async (d, f) => {
         if (!d.get('sutinku')) throw new DalykineKlaida('Pažymėkite, kad patvirtinate sumą.');
-        await ctx.p.patvirtintiSamata(b.id, f.dataset.tvirtinti!, Number(f.dataset.suma));
+        await ctx.p.patvirtintiSamata(b.id, f.dataset.tvirtinti!, Number(f.dataset.suma), d.get('senos') !== null);
         ctx.pranesti('Sąmata patvirtinta.');
         await ctx.perpiesti();
         window.scrollTo(0, 0);

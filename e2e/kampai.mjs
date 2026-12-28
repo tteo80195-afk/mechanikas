@@ -34,7 +34,7 @@ async function samata(id) {
 
 async function patvirtinti(id) {
   await h.eiti(`#/klientas/byla/${id}`);
-  await page.locator('[data-tvirtinti] input[type=checkbox]').check();
+  await page.locator('[data-tvirtinti] input[name=sutinku]').check();
   await h.mygtukas('Patvirtinti sąmatą').click();
   await h.tekstas('Patvirtinti darbai');
 }
@@ -89,7 +89,7 @@ try {
   const klientas = await t.naujasLangas();
   const k = padejejai(klientas, t.baze);
   await k.eiti(`#/klientas/byla/${id}`);
-  await klientas.locator('[data-tvirtinti] input[type=checkbox]').check();
+  await klientas.locator('[data-tvirtinti] input[name=sutinku]').check();
   await h.eiti(`#/lenta/byla/${id}`);
   await page.locator('#samata fieldset.eilute [name=kaina]').fill('50');
   await h.mygtukas('Atnaujinti sąmatą').click();

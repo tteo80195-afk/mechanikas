@@ -31,7 +31,14 @@ export type Eilute =
   | { id: string; rusis: 'dalis'; pavadinimas: string; daliesTipas: DaliesTipas; kiekisX100: number; vienetoKainaCt: number }
   | { id: string; rusis: 'darbas'; pavadinimas: string; valandosX100: number; ikainisCt: number };
 
+/** Garantija, kurią tiekėjas žada dar sąmatoje. Nenurodytas laukas – nieko nežadėta. */
+export interface ZadamaGarantija {
+  dalimsMen?: number;
+  darbuiMen?: number;
+}
+
 export interface Samata {
+  garantija?: ZadamaGarantija;
   id: string;
   tiekejasId: string;
   sukurta: string;
@@ -45,6 +52,9 @@ export interface Samata {
 }
 
 export interface Patvirtinimas {
+  garantija?: ZadamaGarantija;
+  /** Tvirtindamas klientas paprašė grąžinti senas dalis. */
+  noriSenuDaliu?: boolean;
   samataId: string;
   tiekejasId: string;
   laikas: string;

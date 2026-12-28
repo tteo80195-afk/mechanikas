@@ -14,6 +14,13 @@ type Eil = Record<string, any>;
 /** SQL NULL → laukas praleidžiamas. */
 const be = <T>(o: Eil): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined)) as T;
 
+/** Sąmatoje žadėta garantija. Senos bazės stulpeliai yra TEXT, todėl skaičius atstatomas. */
+function zadama(o: Eil) {
+  const [dalims, darbui] = [o.garantija_dalims, o.garantija_darbui].map((x) => (x === null || x === undefined ? undefined : Number(x)));
+  if (dalims === undefined && darbui === undefined) return {};
+  return { garantija: { ...(dalims !== undefined && { dalimsMen: dalims }), ...(darbui !== undefined && { darbuiMen: darbui }) } };
+}
+
 export const santrauka = (raktas: string) => createHash('sha256').update(raktas).digest('hex');
 export const naujasRaktas = () => randomBytes(32).toString('base64url');
 
@@ -60,6 +67,8 @@ export class SqliteSaugykla implements Saugykla {
     this.pridetiStulpelius('bylos', ['nuasmeninta']);
     this.pridetiStulpelius('api_raktai', ['galioja_iki', 'atsauktas']);
     this.pridetiStulpelius('kliento_raktai', ['sukurta', 'galioja_iki', 'atsauktas']);
+    this.pridetiStulpelius('samatos', ['garantija_dalims', 'garantija_darbui']);
+    this.pridetiStulpelius('patvirtinimai', ['garantija_dalims', 'garantija_darbui', 'nori_senu']);
   }
 
   private pridetiStulpelius(lentele: string, stulpeliai: string[]): void {
@@ -274,10 +283,12 @@ export class SqliteSaugykla implements Saugykla {
       samatos: pagal('samatos').map((s) => ({
         id: s.id, tiekejasId: s.tiekejas_id, sukurta: s.sukurta, diagnoze: s.diagnoze, eilutes: this.eilutes('samata', s.id),
         galiojaIki: s.galioja_iki, pabaigosData: s.pabaigos_data, busena: s.busena,
+        ...zadama(s),
       })),
       patvirtinimas: pv && {
         samataId: pv.samata_id, tiekejasId: pv.tiekejas_id, laikas: pv.laikas, sumaCt: pv.suma_ct,
         eilutes: this.eilutes('patvirtinimas', id), pabaigosData: pv.pabaigos_data,
+        ...zadama(pv), ...(Number(pv.nori_senu) === 1 && { noriSenuDaliu: true }),
       },
       pakeitimai: pagal('pakeitimai').map((p) => be({
         id: p.id, sukurta: p.sukurta, priezastis: p.priezastis, nuotraukos: foto('pakeitimas', p.id),
@@ -368,6 +379,7 @@ export class SqliteSaugykla implements Saugykla {
       this.iterpti('samatos', {
         id: s.id, byla_id: id, eil_nr: n, tiekejas_id: s.tiekejasId, sukurta: s.sukurta, diagnoze: s.diagnoze,
         galioja_iki: s.galiojaIki, pabaigos_data: s.pabaigosData, busena: s.busena,
+        garantija_dalims: s.garantija?.dalimsMen ?? null, garantija_darbui: s.garantija?.darbuiMen ?? null,
       });
       eilutes('samata', s.id, s.eilutes);
     });
@@ -375,6 +387,8 @@ export class SqliteSaugykla implements Saugykla {
     if (pv) {
       this.iterpti('patvirtinimai', {
         byla_id: id, samata_id: pv.samataId, tiekejas_id: pv.tiekejasId, laikas: pv.laikas, suma_ct: pv.sumaCt, pabaigos_data: pv.pabaigosData,
+        garantija_dalims: pv.garantija?.dalimsMen ?? null, garantija_darbui: pv.garantija?.darbuiMen ?? null,
+        nori_senu: pv.noriSenuDaliu ? 1 : null,
       });
       eilutes('patvirtinimas', id, pv.eilutes);
     }

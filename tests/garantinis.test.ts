@@ -63,11 +63,14 @@ async function visasKelias(klientas: Paslauga | ServerioPaslauga, servisas: Pasl
     miestas: 'Kaunas', specializacija: 'stabdziai', aprasymas: 'x', nuotraukos: [],
   });
   b = await servisas.pateiktiSamata(b.id, 'demo-servisas', {
-    diagnoze: 'D', galiojaIki: '2026-01-20', pabaigosData: '2026-01-15',
+    diagnoze: 'D', galiojaIki: '2026-01-20', pabaigosData: '2026-01-15', garantija: { dalimsMen: 12, darbuiMen: 0 },
     eilutes: [{ id: 'w', rusis: 'darbas', pavadinimas: 'K', valandosX100: 100, ikainisCt: 3000 }],
   });
   b = await klientas.byla(b.id);
-  await klientas.patvirtintiSamata(b.id, b.samatos[0]!.id, 3000);
+  await klientas.patvirtintiSamata(b.id, b.samatos[0]!.id, 3000, true);
+  b = await klientas.byla(b.id);
+  expect(b.samatos[0]!.garantija).toEqual({ dalimsMen: 12, darbuiMen: 0 });
+  expect(b.patvirtinimas).toMatchObject({ noriSenuDaliu: true, garantija: { dalimsMen: 12, darbuiMen: 0 } });
   await servisas.irasytiIrodymus(b.id, 'demo-servisas', {
     pries: [await servisas.nuotrauka(FOTO)], po: [await servisas.nuotrauka(FOTO)], rida: 1, senosDalys: 'netaikoma', daliuNumeriai: {},
   });

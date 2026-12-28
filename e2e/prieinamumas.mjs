@@ -126,7 +126,7 @@ try {
   await h.eiti(`#/klientas/byla/${id}`);
   await page.getByText('Prašyti antros nuomonės').first().click();
   await patikra('byla su sąmata');
-  await page.locator('[data-tvirtinti] input[type=checkbox]').check();
+  await page.locator('[data-tvirtinti] input[name=sutinku]').check();
   await h.mygtukas('Patvirtinti sąmatą').click();
   await h.tekstas('Patvirtinti darbai');
   await h.eiti(`#/servisas/byla/${id}`);

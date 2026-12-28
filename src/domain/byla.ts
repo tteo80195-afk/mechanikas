@@ -3,7 +3,7 @@ import { arData, naujasId, patikrintiToną, reikia, reikiaSviezio, vietineData }
 import { eurai, skirtumoTekstas, suma } from './pinigai';
 import { SPECIALIZACIJOS } from './tipai';
 import type {
-  Automobilis, Byla, DaliesPasiulymas, Eilute, Garantija, GarantinisKreipinys, GarantinisSprendimas, Irodymai, SenosDalys, Specializacija, Tiekejas, ZurnaloIrasas,
+  Automobilis, Byla, DaliesPasiulymas, Eilute, Garantija, GarantinisKreipinys, GarantinisSprendimas, Irodymai, SenosDalys, Specializacija, Tiekejas, ZadamaGarantija, ZurnaloIrasas,
 } from './tipai';
 
 /*
@@ -111,6 +111,7 @@ export interface NaujaSamata {
   eilutes: Eilute[];
   galiojaIki: string;
   pabaigosData: string;
+  garantija?: ZadamaGarantija;
 }
 
 function tikrintiDataNetoli(d: string, dabar: Date): void {
@@ -130,6 +131,11 @@ export function pateiktiSamata(byla: Byla, t: Tiekejas, s: NaujaSamata, dabar: D
   reikia(arData(s.pabaigosData) && s.pabaigosData >= siandien, 'Darbų pabaigos data negali būti praeityje.');
   tikrintiDataNetoli(s.galiojaIki, dabar);
   tikrintiDataNetoli(s.pabaigosData, dabar);
+  reikia(
+    [s.garantija?.dalimsMen, s.garantija?.darbuiMen]
+      .every((x) => x === undefined || (Number.isSafeInteger(x) && x >= 0 && x <= MAX_GARANTIJA_MEN)),
+    `Garantijos mėnesiai: sveikas skaičius nuo 0 iki ${MAX_GARANTIJA_MEN}.`,
+  );
   reikia(byla.samatos.filter((x) => x.tiekejasId === t.id).length < MAX_SAMATOS_VERSIJU,
     `Daugiausia ${MAX_SAMATOS_VERSIJU} sąmatos versijų vienoje byloje.`);
   const b = kopija(byla);
@@ -144,7 +150,9 @@ export function pateiktiSamata(byla: Byla, t: Tiekejas, s: NaujaSamata, dabar: D
 }
 
 /** matytaSumaCt – suma, kurią klientas matė ekrane spausdamas „Patvirtinu“. */
-export function patvirtintiSamata(byla: Byla, samataId: string, matytaSumaCt: number, dabar: Date): Byla {
+export function patvirtintiSamata(
+  byla: Byla, samataId: string, matytaSumaCt: number, dabar: Date, noriSenuDaliu = false,
+): Byla {
   reikiaSviezio(byla.busena === 'atvira', 'Sąmata šioje byloje jau patvirtinta arba byla uždaryta.');
   const b = kopija(byla);
   const s = b.samatos.find((x) => x.id === samataId);
@@ -163,9 +171,12 @@ export function patvirtintiSamata(byla: Byla, samataId: string, matytaSumaCt: nu
     sumaCt,
     eilutes: structuredClone(s.eilutes),
     pabaigosData: s.pabaigosData,
+    ...(s.garantija && { garantija: { ...s.garantija } }),
+    ...(noriSenuDaliu && { noriSenuDaliu }),
   };
   b.busena = 'vykdoma';
-  irasas(b, dabar, 'klientas', `Patvirtinta sąmata ${eurai(sumaCt)}, baigti iki ${s.pabaigosData}.`, s.tiekejasId);
+  irasas(b, dabar, 'klientas', `Patvirtinta sąmata ${eurai(sumaCt)}, baigti iki ${s.pabaigosData}.${
+    noriSenuDaliu ? ' Prašoma grąžinti senas dalis.' : ''}`, s.tiekejasId);
   return b;
 }
 
@@ -375,6 +386,16 @@ export function trukstaIrodymu(b: Byla): string[] {
     if (e.rusis === 'dalis' && !(Object.hasOwn(i.daliuNumeriai, e.id) && i.daliuNumeriai[e.id])) t.push(`dalies numerio: ${e.pavadinimas}`);
   }
   return t;
+}
+
+/** Kur suteikta garantija trumpesnė, nei žadėta patvirtintoje sąmatoje. */
+export function trumpesneUzZadeta(b: Byla): string[] {
+  const z = b.patvirtinimas?.garantija;
+  const g = b.uzbaigimas?.garantija;
+  if (!z || !g) return [];
+  return ([['dalims', z.dalimsMen, g.dalimsMen], ['darbui', z.darbuiMen, g.darbuiMen]] as const)
+    .filter(([, zadeta, suteikta]) => zadeta !== undefined && suteikta < zadeta)
+    .map(([kam, zadeta, suteikta]) => `${kam}: žadėta ${zadeta} mėn., suteikta ${suteikta} mėn.`);
 }
 
 export interface Uzbaigti {

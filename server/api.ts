@@ -3,7 +3,7 @@ import { Paslauga } from '../src/app/paslauga';
 import { arPatikrinta, galiTeiktiSamata, matoLentoje } from '../src/domain/atranka';
 import { bylosNuotraukos, pranestiGarantini, sukurtiByla, type NaujaByla } from '../src/domain/byla';
 import { DalykineKlaida, PasenesVaizdas } from '../src/domain/pagalbines';
-import { SPECIALIZACIJOS, type Byla, type Tiekejas } from '../src/domain/tipai';
+import { SPECIALIZACIJOS, type Byla, type Tiekejas, type ZadamaGarantija } from '../src/domain/tipai';
 import { saskaituCsv } from '../src/integrations/csv';
 import { ics } from '../src/integrations/ics';
 import { isvalytiNuotrauka } from './foto';
@@ -141,6 +141,14 @@ function klientui(u: Uzklausa): string {
 
 const pranesti = (u: Uzklausa, kam: Iterable<string>, ivykis: Ivykis, bylaId: string) =>
   void pranestiTiekejams(u.s, kam, ivykis, bylaId, u.dabar);
+
+function zadamaGarantija(kunas: iv.Objektas): ZadamaGarantija | undefined {
+  if (kunas.garantija === undefined) return undefined;
+  const g = iv.objektas(kunas.garantija);
+  const dalimsMen = iv.neprivalomas(g, 'dalimsMen');
+  const darbuiMen = iv.neprivalomas(g, 'darbuiMen');
+  return { ...(dalimsMen !== undefined && { dalimsMen }), ...(darbuiMen !== undefined && { darbuiMen }) };
+}
 
 const siulusieji = (b: Byla) => b.samatos.filter((s) => s.busena !== 'pakeista').map((s) => s.tiekejasId);
 
@@ -283,6 +291,7 @@ export const MARSRUTAI: Marsrutas[] = [
       const b = await u.p.pateiktiSamata(u.params[0]!, u.tiekejas!.id, {
         diagnoze: iv.tekstas(u.kunas, 'diagnoze'), eilutes: iv.eilutes(u.kunas),
         galiojaIki: iv.tekstas(u.kunas, 'galiojaIki', 10), pabaigosData: iv.tekstas(u.kunas, 'pabaigosData', 10),
+        garantija: zadamaGarantija(u.kunas),
       });
       zinuteKlientui(u, b, 'gauta sąmata');
       return atsakymas(u, b);
@@ -291,7 +300,10 @@ export const MARSRUTAI: Marsrutas[] = [
   {
     metodas: 'POST', kelias: '/api/bylos/{id}/patvirtinimas', prieiga: 'klientas',
     async daryti(u) {
-      const b = await u.p.patvirtintiSamata(klientui(u), iv.tekstas(u.kunas, 'samataId', 64), iv.sveikas(u.kunas, 'sumaCt'));
+      const b = await u.p.patvirtintiSamata(
+        klientui(u), iv.tekstas(u.kunas, 'samataId', 64), iv.sveikas(u.kunas, 'sumaCt'),
+        u.kunas.noriSenuDaliu !== undefined && iv.loginis(u.kunas, 'noriSenuDaliu'),
+      );
       pranesti(u, [b.patvirtinimas!.tiekejasId], 'samata.patvirtinta', b.id);
       pranesti(u, siulusieji(b).filter((t) => t !== b.patvirtinimas!.tiekejasId), 'samata.nepasirinkta', b.id);
       return b;

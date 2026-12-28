@@ -133,6 +133,8 @@ function byla(x: unknown, tiekejai: Set<string>): Byla {
       return {
         samataId: id(p.samataId, 'patvirtinimas'), tiekejasId: tid(p.tiekejasId), laikas: tekstas(p.laikas, 'data'),
         sumaCt: sveikas(p.sumaCt, 'suma'), eilutes: eilutes(p.eilutes), pabaigosData: tekstas(p.pabaigosData, 'data'),
+        ...(p.garantija !== undefined && { garantija: zadamaGarantija(p.garantija) }),
+        ...(p.noriSenuDaliu !== undefined && { noriSenuDaliu: logine(p.noriSenuDaliu, 'senos dalys') }),
       };
     }),
     pakeitimai: sarasas(b.pakeitimai, (v) => {
@@ -217,6 +219,11 @@ function byla(x: unknown, tiekejai: Set<string>): Byla {
       });
     }, 'žurnalas'),
   });
+}
+
+function zadamaGarantija(x: unknown) {
+  const g = obj(x, 'garantija');
+  return be({ dalimsMen: gal(g.dalimsMen, (z) => sveikas(z, 'garantija')), darbuiMen: gal(g.darbuiMen, (z) => sveikas(z, 'garantija')) });
 }
 
 function manoIrasas(x: unknown): ManoIrasas {

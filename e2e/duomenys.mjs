@@ -94,7 +94,7 @@ try {
   await f.getByRole('button', { name: 'Pateikti sąmatą' }).click();
   await h.tekstas('Keisti sąmatą');
   await h.eiti(`#/klientas/byla/${trinama}`);
-  await page.locator('[data-tvirtinti] input').check();
+  await page.locator('[data-tvirtinti] input[name=sutinku]').check();
   await h.mygtukas('Patvirtinti sąmatą').click();
   await h.tekstas('Patvirtinti darbai');
   await atidaryti('Mano duomenys');

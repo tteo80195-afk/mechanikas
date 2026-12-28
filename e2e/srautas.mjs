@@ -106,6 +106,8 @@ try {
   await eilute(sf, 'dalis', { pavadinimas: 'Priekinės kaladėlės', tipas: 'analogas', kaina: '40' });
   await eilute(sf, 'darbas', { pavadinimas: 'Kaladėlių keitimas', kiekis: '1,5', kaina: '30' });
   await sf.locator('[name=pabaiga]').fill(poDienu(3));
+  await sf.locator('[name=gd]').fill('12');
+  await sf.locator('[name=gw]').fill('6');
   await ekranas('samatos-forma', true);
   await sf.getByRole('button', { name: 'Pateikti sąmatą' }).click();
   await tekstas('Keisti sąmatą');
@@ -134,15 +136,30 @@ try {
   await page.locator('#dalis [name=kaina]').fill('15');
   await mygtukas('Siūlyti').click();
   await page.waitForFunction(() => document.querySelector('#dalis [name=pavadinimas]')?.value === '');
+  // Antra sąmata – tada klientas mato palyginimą be jokio „geriausia“
+  await kaip('demo-mobilus');
+  const sf2 = page.locator('#samata');
+  await sf2.locator('[name=diagnoze]').fill('Tik kaladėlės.');
+  await eilute(sf2, 'darbas', { pavadinimas: 'Keitimas vietoje', kiekis: '2', kaina: '35' });
+  await sf2.locator('[name=pabaiga]').fill(poDienu(5));
+  await sf2.getByRole('button', { name: 'Pateikti sąmatą' }).click();
+  await tekstas('Keisti sąmatą');
 
   // 3. Klientas patvirtina
   await eiti(`#/klientas/byla/${id}`);
   await tekstas('išmatuoti diskų storį');
   await ekranas('samatos-pas-klienta', true);
-  await mygtukas('Patvirtinti sąmatą').click();
+  const palyginimas = await page.locator('table.palyginti').innerText();
+  for (const x of ['Suma', 'Dalių tipas', 'Darbo valandos', 'Žada baigti', 'Garantija dalims', '12 mėn.', 'nenurodyta', 'be dalių', '1,5']) {
+    assert.ok(palyginimas.includes(x), `palyginime nėra „${x}“`);
+  }
+  assert.doesNotMatch(await page.locator('main').innerText(), /geriaus|pigiaus|rekomenduoj/i);
+  const pirma = page.locator('section.samata', { hasText: 'Pavyzdys' });
+  await pirma.getByRole('button', { name: 'Patvirtinti sąmatą' }).click();
   await tekstas('Pažymėkite, kad patvirtinate sumą.');
-  await page.locator('[data-tvirtinti] input[type=checkbox]').check();
-  await mygtukas('Patvirtinti sąmatą').click();
+  await pirma.locator('[name=sutinku]').check();
+  await pirma.getByLabel('Noriu atgauti senas dalis').check();
+  await pirma.getByRole('button', { name: 'Patvirtinti sąmatą' }).click();
   await tekstas('Patvirtinti darbai');
 
   // 4. Papildomas darbas su nuotrauka
@@ -182,6 +199,8 @@ try {
   // 5. Įrodymai ir 6. užbaigimas
   await eiti(`#/servisas/byla/${id}`);
   const uf = page.locator('#uzbaigti');
+  await tekstas('Klientas prašo grąžinti senas dalis.');
+  assert.equal(await uf.locator('[name=gd]').inputValue(), '12', 'įrašyta tai, kas žadėta sąmatoje');
   await uf.locator('[name=gd]').fill('6');
   await uf.locator('[name=gw]').fill('3');
   await uf.getByRole('button', { name: 'Užbaigti darbą' }).click();
@@ -205,6 +224,8 @@ try {
 
   await eiti(`#/klientas/byla/${id}`);
   await tekstas('Garantijos kortelė');
+  await tekstas('Trumpesnė, nei žadėta sąmatoje – dalims: žadėta 12 mėn., suteikta 6 mėn.');
+  await tekstas('Prašėte senų dalių. Servisas nurodė: grąžintos klientui.');
   await page.locator('#komentaras textarea').fill('Darbas atliktas, kaina keitėsi vieną kartą.');
   await mygtukas('Paskelbti').click();
   await page.locator('#komentaras').waitFor({ state: 'detached' });

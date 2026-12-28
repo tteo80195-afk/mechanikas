@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  atsakytiIPakeitima, atsaukti, galiojanti, patvirtintiSamata, pateiktiSamata, siulytiPakeitima, uzbaigti,
+  atsakytiIPakeitima, atsaukti, galiojanti, patvirtintiSamata, pateiktiSamata, siulytiPakeitima, trumpesneUzZadeta, uzbaigti,
   vertintiPakeitima,
 } from '../src/domain/byla';
+import { suma } from '../src/domain/pinigai';
 import type { Byla, Eilute } from '../src/domain/tipai';
 import { DABAR, dalis, darbas, patvirtinta, samata, suIrodymais, suSamata, tiekejas } from './pagalba';
 
@@ -155,5 +156,21 @@ describe('pakeitimai', () => {
       priezastis: 'x', eilutes: brangiau, pabaigosData: '2026-01-15', nuotraukos: ['f'],
     }, DABAR)).toThrow(/kitas tiekėjas/);
     expect(() => keisti(patvirtinta(), [dalis(), darbas()])).toThrow(/Niekas nepasikeitė/);
+  });
+});
+
+describe('senos dalys ir sąmatoje žadėta garantija', () => {
+  it('prašymas ir pažadas įsimenami patvirtinant; trumpesnė garantija matoma', () => {
+    const su = suSamata();
+    const s = su.samatos[0]!;
+    s.garantija = { dalimsMen: 12 };
+    const b = patvirtintiSamata(su, s.id, suma(s.eilutes), DABAR, true);
+    expect(b.patvirtinimas).toMatchObject({ noriSenuDaliu: true, garantija: { dalimsMen: 12 } });
+    expect(b.zurnalas.at(-1)!.tekstas).toMatch(/senas dalis/);
+    const su6 = { ...b, uzbaigimas: { garantija: { dalimsMen: 6, darbuiMen: 0, salygos: '' } } } as unknown as Byla;
+    expect(trumpesneUzZadeta(su6)).toEqual(['dalims: žadėta 12 mėn., suteikta 6 mėn.']);
+  });
+  it('be prašymo niekas nepridedama', () => {
+    expect(patvirtinta().patvirtinimas!.noriSenuDaliu).toBeUndefined();
   });
 });

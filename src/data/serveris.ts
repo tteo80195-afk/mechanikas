@@ -216,8 +216,8 @@ export class ServerioPaslauga implements Komandos {
   pateiktiSamata(bylaId: string, _t: string, s: NaujaSamata) {
     return this.siusti('tiekejas', bylaId, 'samata', s);
   }
-  patvirtintiSamata(bylaId: string, samataId: string, sumaCt: number) {
-    return this.siusti('klientas', bylaId, 'patvirtinimas', { samataId, sumaCt });
+  patvirtintiSamata(bylaId: string, samataId: string, sumaCt: number, noriSenuDaliu = false) {
+    return this.siusti('klientas', bylaId, 'patvirtinimas', { samataId, sumaCt, noriSenuDaliu });
   }
   async siulytiPakeitima(bylaId: string, _t: string, p: NaujasPakeitimas) {
     return this.siusti('tiekejas', bylaId, 'pakeitimai', { ...p, nuotraukos: await this.ikelti(p.nuotraukos) });

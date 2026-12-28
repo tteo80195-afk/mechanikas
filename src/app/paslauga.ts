@@ -113,8 +113,8 @@ export class Paslauga {
     const t = await this.tiekejas(tiekejasId);
     return this.keisti(bylaId, (b, d) => byla.pateiktiSamata(b, t, s, d));
   }
-  patvirtintiSamata(bylaId: string, samataId: string, matytaSumaCt: number) {
-    return this.keisti(bylaId, (b, d) => byla.patvirtintiSamata(b, samataId, matytaSumaCt, d));
+  patvirtintiSamata(bylaId: string, samataId: string, matytaSumaCt: number, noriSenuDaliu = false) {
+    return this.keisti(bylaId, (b, d) => byla.patvirtintiSamata(b, samataId, matytaSumaCt, d, noriSenuDaliu));
   }
   async siulytiPakeitima(bylaId: string, tiekejasId: string, p: byla.NaujasPakeitimas) {
     await this.naujosNuotraukos(p.nuotraukos);

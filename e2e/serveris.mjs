@@ -71,16 +71,16 @@ async function atsinaujinimas() {
   await kliento.locator('.samata', { hasText: '40,00' }).waitFor();
 
   // Grįžus į langą; pažymėta, bet neišsiųsta forma nedingsta, kol sąmata ta pati
-  await kliento.locator('[data-tvirtinti] input[type=checkbox]').check();
+  await kliento.locator('[data-tvirtinti] input[name=sutinku]').check();
   await griztaILanga(kliento);
   await k.mygtukas('Atnaujinti').click();
   await k.tekstas('Naujų pakeitimų nėra');
-  assert.ok(await kliento.locator('[data-tvirtinti] input[type=checkbox]').isChecked());
+  assert.ok(await kliento.locator('[data-tvirtinti] input[name=sutinku]').isChecked());
   // Pasikeitus sąmatai, senas sutikimas neperkeliamas
   await samata('45');
   await griztaILanga(kliento);
   await kliento.locator('.samata', { hasText: '45,00' }).waitFor();
-  assert.ok(!(await kliento.locator('[data-tvirtinti] input[type=checkbox]').isChecked()));
+  assert.ok(!(await kliento.locator('[data-tvirtinti] input[name=sutinku]').isChecked()));
 
   // Tas pats apatinis skirtukas perskaito iš naujo
   await k.eiti('#/klientas');
@@ -89,7 +89,7 @@ async function atsinaujinimas() {
   await kliento.locator('.apacia a', { hasText: 'Klientas' }).click();
   await kliento.locator('.korta', { hasText: 'Trečias' }).locator('.zyma', { hasText: 'Laukia jūsų patvirtinimo' }).waitFor();
   await kliento.locator('.korta', { hasText: 'Trečias' }).click();
-  await kliento.locator('[data-tvirtinti] input[type=checkbox]').check();
+  await kliento.locator('[data-tvirtinti] input[name=sutinku]').check();
   await k.mygtukas('Patvirtinti sąmatą').click();
   await k.tekstas('Patvirtinti darbai');
   await h.eiti(`#/servisas/byla/${id}`);
@@ -172,7 +172,7 @@ try {
   await h.tekstas('Keisti sąmatą');
 
   await h.eiti(`#/klientas/byla/${id}`);
-  await page.locator('[data-tvirtinti] input[type=checkbox]').check();
+  await page.locator('[data-tvirtinti] input[name=sutinku]').check();
   await h.mygtukas('Patvirtinti sąmatą').click();
   await h.tekstas('Patvirtinti darbai');
 

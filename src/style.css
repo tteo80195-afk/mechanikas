@@ -78,6 +78,11 @@ summary { font-weight: 700; cursor: pointer; padding: 11px 0; min-height: 44px; 
 .klaida { font-weight: 600; scroll-margin: 80px 0 90px; }
 .savi { background: var(--demesys-fonas); color: var(--demesys); border-radius: 10px; padding: 8px 12px; font-weight: 700; font-size: .9rem; }
 .atsaukta { text-decoration: line-through; }
+.slinkti { overflow-x: auto; }
+.palyginti { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.palyginti th, .palyginti td { padding: 6px 4px; text-align: right; vertical-align: top; border-top: 1px solid var(--linija); }
+.palyginti th[scope=row] { text-align: left; color: var(--blankus); font-weight: 600; }
+.palyginti thead th, .palyginti thead td { border-top: 0; }
 .zinute textarea { font-size: .95rem; }
 .kreipinys + .kreipinys { border-top: 1px solid var(--linija, #dde3ea); margin-top: 12px; padding-top: 12px; }
 .klaida:empty, .palyginimas:empty { display: none; }

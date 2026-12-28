@@ -161,7 +161,7 @@ paths:
         '200': { description: Gerai }
   /api/bylos/{id}/samata:
     post:
-      summary: "Pateikti ar pakeisti sąmatą. Reikia serviso rakto."
+      summary: "Pateikti ar pakeisti sąmatą. garantija (nebūtina): {dalimsMen, darbuiMen}. Reikia serviso rakto."
       security: [{ raktas: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -174,7 +174,7 @@ paths:
         '200': { description: Gerai }
   /api/bylos/{id}/patvirtinimas:
     post:
-      summary: "Patvirtinti sąmatą. sumaCt – suma, kurią klientas matė. Reikia bylos kliento rakto."
+      summary: "Patvirtinti sąmatą. sumaCt – suma, kurią klientas matė; noriSenuDaliu (nebūtina, true/false) – prašo grąžinti senas dalis. Reikia bylos kliento rakto."
       security: [{ raktas: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
