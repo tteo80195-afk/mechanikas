@@ -7,7 +7,7 @@ import { saskaituCsv } from '../integrations/csv';
 import { ics } from '../integrations/ics';
 import {
   atsisiusti, busena, DALIES_TIPAS, data, eiluciuSarasas, faktaiTrumpai, forma, laikas, nuotraukos, SENOS_DALYS, SPEC,
-  sumuJuosta, tekstas, tiekejoVardas, VAIDMUO, zurnalas, type Ctx, type Vaizdas,
+  sumuJuosta, tekstas, tiekejoVardas, VAIDMUO, type Ctx, type Vaizdas,
 } from './bendri';
 import { eiluciuRedaktorius, fotoLaukas, irasytiNuotraukas, skaitytiEilutes, susietiRedaktoriu } from './formos';
 import { html, type Html } from './html';
@@ -276,8 +276,8 @@ export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
           : html`<form id="atsakymas"><label>Jūsų atsakymas (viešas)<textarea name="tekstas" rows="3"></textarea></label>
             <button class="mygtukas pilnas antrinis">Atsakyti</button></form>`}</section>`}
 
-      <a class="mygtukas pilnas antrinis" href="#/spausdinti/${b.id}">Įrodymų suvestinė</a>
-      <details class="korta"><summary>Bylos žurnalas</summary>${zurnalas(b)}</details>`,
+      <a class="mygtukas pilnas antrinis" href="#/servisas/spausdinti/${b.id}">Įrodymų suvestinė</a>
+      `,
 
     susieti(el) {
       const pf = el.querySelector<HTMLFormElement>('#pakeitimas');

@@ -6,7 +6,7 @@ import {
 import { html } from './html';
 
 /** Viskas apie bylą viename spausdinamame puslapyje. */
-export async function suvestine(ctx: Ctx, id: string): Promise<Vaizdas> {
+export async function suvestine(ctx: Ctx, id: string, kaipTiekejas = false): Promise<Vaizdas> {
   const b = await ctx.p.byla(id);
   const tiekejai = new Map((await ctx.p.tiekejai()).map((t) => [t.id, t]));
   const g = galiojanti(b);
@@ -18,12 +18,14 @@ export async function suvestine(ctx: Ctx, id: string): Promise<Vaizdas> {
     const x = tiekejai.get(tid);
     return x ? `${x.pavadinimas}${x.demo ? ' [DEMO]' : ''}` : tid;
   };
-  const kitos = b.samatos.filter((s) => s.id !== pv?.samataId);
+  // Tiekėjo suvestinėje nėra kitų tiekėjų sąmatų ir nuomonių.
+  const kitos = kaipTiekejas ? [] : b.samatos.filter((s) => s.id !== pv?.samataId);
+  const nuomones = kaipTiekejas ? [] : b.nuomones;
 
   return {
-    skirtukas: 'klientas',
+    skirtukas: kaipTiekejas ? 'servisas' : 'klientas',
     antraste: 'Įrodymų suvestinė',
-    atgal: `#/klientas/byla/${b.id}`,
+    atgal: `#/${kaipTiekejas ? 'servisas' : 'klientas'}/byla/${b.id}`,
     turinys: html`<button class="mygtukas pilnas nespausdinti" id="spausdinti" disabled>Ruošiama…</button>
     <article class="suvestine">
       <h1>Remonto bylos įrodymų suvestinė</h1>
@@ -58,9 +60,9 @@ export async function suvestine(ctx: Ctx, id: string): Promise<Vaizdas> {
         <p>Garantija dalims ${u.garantija.dalimsMen} mėn., darbui ${u.garantija.darbuiMen} mėn.${u.garantija.kmRiba ? `, iki ${u.garantija.kmRiba} km` : ''} ${u.garantija.salygos}</p>`}
       ${kitos.length > 0 && html`<h2>Kitos sąmatos</h2><ul>${kitos.map((s) =>
         html`<li>${data(s.sukurta)} ${vardas(s.tiekejasId)}: ${eurai(suma(s.eilutes))} (${s.busena}) — ${s.diagnoze}</li>`)}</ul>`}
-      ${b.nuomones.length > 0 && html`<h2>Antros nuomonės</h2>${b.nuomones.map((n) => html`<p><b>${vardas(n.tiekejasId)}</b>: ${n.tekstas}</p>`)}`}
+      ${nuomones.length > 0 && html`<h2>Antros nuomonės</h2>${nuomones.map((n) => html`<p><b>${vardas(n.tiekejasId)}</b>: ${n.tekstas}</p>`)}`}
       ${b.atsiliepimas && html`<h2>Komentaras ir atsakymas</h2><p><b>Klientas:</b> ${b.atsiliepimas.tekstas || '—'}</p><p><b>Tiekėjas:</b> ${b.atsiliepimas.atsakymas?.tekstas ?? '—'}</p>`}
-      <h2>Žurnalas</h2>${zurnalas(b)}
+      ${!kaipTiekejas && html`<h2>Žurnalas</h2>${zurnalas(b)}`}
     </article>`,
     susieti(el) {
       const m = el.querySelector<HTMLButtonElement>('#spausdinti')!;

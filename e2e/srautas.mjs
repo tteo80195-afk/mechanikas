@@ -215,6 +215,10 @@ try {
   await mygtukas('Registruoti').click();
   await tekstas('Tiekėjas įregistruotas');
 
+  await eiti(`#/servisas/spausdinti/${id}`);
+  await mygtukas('Spausdinti / išsaugoti PDF').waitFor();
+  assert.ok(!(await page.locator('main').innerText()).includes('Testas“'), 'serviso suvestinėje nėra kitų tiekėjų');
+
   // 8. Suvestinė ginčui
   await eiti(`#/klientas/byla/${id}`);
   await page.getByRole('link', { name: 'Įrodymų suvestinė ginčui' }).click();

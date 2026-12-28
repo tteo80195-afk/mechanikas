@@ -21,7 +21,8 @@ const MARSRUTAI: [RegExp, (ctx: Ctx, id: string) => Promise<Vaizdas>][] = [
   [/^#\/servisas$/, servisas],
   [/^#\/servisas\/byla\/(\w+)$/, servisoByla],
   [/^#\/tiekejas\/([\w-]+)$/, profilis],
-  [/^#\/spausdinti\/(\w+)$/, suvestine],
+  [/^#\/spausdinti\/(\w+)$/, (ctx, id) => suvestine(ctx, id)],
+  [/^#\/servisas\/spausdinti\/(\w+)$/, (ctx, id) => suvestine(ctx, id, true)],
 ];
 
 async function paleisti(): Promise<void> {
