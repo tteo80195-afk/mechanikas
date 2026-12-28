@@ -7,7 +7,7 @@ import { html } from './html';
 
 /** Viskas apie bylą viename spausdinamame puslapyje. */
 export async function suvestine(ctx: Ctx, id: string, kaipTiekejas = false): Promise<Vaizdas> {
-  const b = await ctx.p.byla(id);
+  const b = await ctx.p.byla(id, kaipTiekejas ? 'tiekejas' : 'klientas');
   const tiekejai = new Map((await ctx.p.tiekejai()).map((t) => [t.id, t]));
   const g = galiojanti(b);
   const pv = b.patvirtinimas;

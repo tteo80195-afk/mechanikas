@@ -43,17 +43,28 @@ Viename naršyklės lange esate ir klientas, ir tiekėjas.
 7. Antra nuomonė: iki patvirtinimo kliento byloje; atsakoma darbų lentoje kitu tiekėju.
 8. Byloje → „Įrodymų suvestinė ginčui“ → spausdinti arba išsaugoti PDF.
 
-## API serveris (atskiri duomenys nuo naršyklės)
+## Vietinis API serveris ir serverio režimas (nebūtina)
+
+Numatytasis režimas – duomenys tik naršyklėje. Serverio režimas skirtas bandymams su bendra SQLite baze.
 
 ```bash
 npm run serveris -- demo
 ```
 
 ```bash
+npm run serveris -- raktas demo-servisas
+```
+
+```bash
 npm run serveris
 ```
 
-Raktai ir pavyzdžiai – [docs/INTEGRACIJOS.md](docs/INTEGRACIJOS.md).
+Kitame terminale paleiskite `npm run dev`, atidarykite **Klientas → „Vietinis serveris (bandymams)“**,
+paspauskite „Jungtis“ ir įklijuokite tiekėjo raktą. Kliento raktas atsiranda pats sukūrus bylą.
+Sąsaja API pasiekia per tą patį adresą (`/api`, Vite tarpininkas), o raktai keliauja tik `Authorization` antraštėje.
+Serveris klauso tik `127.0.0.1`; viešai jo nestatykite, kol neatlikta tai, kas surašyta [docs/KO_REIKIA.md](docs/KO_REIKIA.md).
+
+API ir webhook aprašas – [docs/INTEGRACIJOS.md](docs/INTEGRACIJOS.md).
 
 ## Patikros
 
@@ -85,7 +96,7 @@ npm run e2e
 
 ## Svarbiausi apribojimai
 
-- Sąsaja saugo duomenis tik šioje naršyklėje ir **nėra prijungta prie serverio**.
-- Nėra prisijungimo: tiekėjas pasirenkamas iš sąrašo, todėl vaidmenų atskyrimas sąsajoje nėra apsauga.
+- Numatytuoju režimu duomenys yra tik šioje naršyklėje.
+- Nėra tikro prisijungimo: naršyklės režime tiekėjas pasirenkamas iš sąrašo (tai ne apsauga), serverio režime – tik raktai.
 - SMS ir el. laiškai nesiunčiami.
 - Galutinę sumą įrašo pats tiekėjas; klientas gali nurodyti, kiek iš jo iš tikrųjų paprašė.

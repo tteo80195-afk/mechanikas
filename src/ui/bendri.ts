@@ -1,4 +1,5 @@
-import type { Paslauga } from '../app/paslauga';
+import type { Komandos } from '../app/komandos';
+import type { ServerioPaslauga } from '../data/serveris';
 import { arPatikrinta } from '../domain/atranka';
 import { arGalioja, galiojanti } from '../domain/byla';
 import type { Faktai } from '../domain/faktai';
@@ -8,7 +9,9 @@ import type { Byla, DaliesTipas, Eilute, Specializacija, Tiekejas, Vaidmuo } fro
 import { html, type Html } from './html';
 
 export interface Ctx {
-  p: Paslauga;
+  p: Komandos;
+  /** Yra tik serverio režime. */
+  serveris?: ServerioPaslauga;
   eiti(hash: string): void;
   /** svarus – nepalikti formose įvestų duomenų (pvz., pakeitus tiekėją). */
   perpiesti(svarus?: boolean): Promise<void>;
@@ -103,9 +106,9 @@ export function nuotraukos(ids: string[]): Html {
   return html`<div class="foto">${ids.map((id) => html`<figure><img data-foto="${id}" alt="Nuotrauka"><figcaption></figcaption></figure>`)}</div>`;
 }
 
-export async function ikeltiNuotraukas(el: HTMLElement, p: Paslauga): Promise<void> {
+export async function ikeltiNuotraukas(el: HTMLElement, p: Komandos): Promise<void> {
   await Promise.all(Array.from(el.querySelectorAll<HTMLImageElement>('img[data-foto]'), async (img) => {
-    const n = await p.saugykla.nuotrauka(img.dataset.foto!);
+    const n = await p.nuotraukaPagalId(img.dataset.foto!).catch(() => undefined);
     if (!n) return;
     img.src = n.dataUrl;
     img.nextElementSibling!.textContent = 'Įkelta ' + laikas(n.ikelta);

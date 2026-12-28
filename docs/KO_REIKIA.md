@@ -34,7 +34,7 @@ Sąrašas – [PLANAS.md](../PLANAS.md#patikrinti-prieš-paleidžiant-teisiniai-
 
 ## Techniniai darbai prieš tikrus vartotojus (galiu padaryti, kai bus sprendimai)
 
-- Paskyros ir sąsajos prijungimas prie API (dabar naršyklė ir serveris turi atskirus duomenis).
+- Tikros paskyros. Serverio režimas sąsajoje veikia su raktais; raktai laikomi naršyklės `localStorage`.
 - Užklausų dažnio ribojimas: `POST /api/bylos` dabar atviras visiems.
 - Raktų atšaukimas ir galiojimas; HTTPS per tarpinį serverį.
 - Webhook pakartojimai ir apsauga nuo DNS perrišimo (riboti serverio išeinantį tinklą).

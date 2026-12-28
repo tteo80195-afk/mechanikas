@@ -1,10 +1,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { Paslauga } from '../src/app/paslauga';
-import { VersijosKonfliktas } from '../src/data/saugykla';
 import { arPatikrinta, galiTeiktiSamata, matoLentoje } from '../src/domain/atranka';
 import { faktai } from '../src/domain/faktai';
 import { bylosNuotraukos, sukurtiByla, type NaujaByla } from '../src/domain/byla';
-import { DalykineKlaida } from '../src/domain/pagalbines';
+import { DalykineKlaida, PasenesVaizdas } from '../src/domain/pagalbines';
 import { SPECIALIZACIJOS, type Byla, type Tiekejas } from '../src/domain/tipai';
 import { saskaituCsv } from '../src/integrations/csv';
 import { ics } from '../src/integrations/ics';
@@ -62,7 +61,10 @@ function anonimine(b: Byla, t: Tiekejas) {
     aprasymas: b.aprasymas, nuotraukos: b.nuotraukos,
     automobilis: { marke: b.automobilis.marke, modelis: b.automobilis.modelis, metai: b.automobilis.metai },
     samatos: b.samatos.filter((s) => s.tiekejasId === t.id),
+    nuomones: b.nuomones.filter((n) => n.tiekejasId === t.id),
+    daliuPasiulymai: b.daliuPasiulymai.filter((d) => d.tiekejasId === t.id),
     antraNuomone: b.antraNuomone && {
+      samataId: b.antraNuomone.samataId, rodytiSamata: Boolean(pirma),
       samata: pirma && { diagnoze: pirma.diagnoze, eilutes: pirma.eilutes },
     },
   };
@@ -114,6 +116,7 @@ function nuotraukuIds(v: object): Set<string> {
 function viesasTiekejas(bylos: Byla[], t: Tiekejas) {
   return {
     id: t.id, pavadinimas: t.pavadinimas, vaidmuo: t.vaidmuo, miestas: t.miestas, demo: t.demo,
+    spindulysKm: t.spindulysKm, specializacijos: t.specializacijos,
     patikrinta: arPatikrinta(t), faktai: faktai(bylos, t.id),
   };
 }
@@ -154,11 +157,14 @@ export const MARSRUTAI: Marsrutas[] = [
     async daryti(u) {
       const t = (await u.p.tiekejai()).find((x) => x.id === u.params[0]);
       if (!t) throw nerasta();
-      const bylos = await u.p.bylos();
-      const komentarai = bylos
-        .filter((b) => b.busena === 'uzbaigta' && b.patvirtinimas?.tiekejasId === t.id && b.atsiliepimas)
-        .map((b) => b.atsiliepimas);
-      return { ...viesasTiekejas(bylos, t), komentarai };
+      return { ...viesasTiekejas(await u.p.bylos(), t), komentarai: await u.p.komentarai(t.id) };
+    },
+  },
+  {
+    // Kam priklauso raktas: tiekėjui ar bylai.
+    metodas: 'GET', kelias: '/api/as', prieiga: 'dalyvis',
+    async daryti(u) {
+      return u.tiekejas ? { tiekejas: viesasTiekejas(await u.p.bylos(), u.tiekejas) } : { bylaId: u.klientoByla };
     },
   },
   {
@@ -272,6 +278,7 @@ export const MARSRUTAI: Marsrutas[] = [
       const g = iv.objektas(u.kunas.garantija);
       const b = await u.p.uzbaigti(u.params[0]!, u.tiekejas!.id, {
         galutineSumaCt: iv.sveikas(u.kunas, 'galutineSumaCt'),
+        matytaPatvirtintaCt: iv.neprivalomas(u.kunas, 'matytaPatvirtintaCt'),
         garantija: {
           dalimsMen: iv.sveikas(g, 'dalimsMen'), darbuiMen: iv.sveikas(g, 'darbuiMen'),
           kmRiba: iv.neprivalomas(g, 'kmRiba'), salygos: iv.tekstas(g, 'salygos'),
@@ -421,7 +428,7 @@ export function sukurtiServeri(nust: Nustatymai): Server {
       atsakyti(res, 200, atsakas);
     } catch (e) {
       if (e instanceof ApiKlaida) return atsakyti(res, e.kodas, { klaida: e.message });
-      if (e instanceof VersijosKonfliktas) return atsakyti(res, 409, { klaida: e.message });
+      if (e instanceof PasenesVaizdas) return atsakyti(res, 409, { klaida: e.message });
       if (e instanceof DalykineKlaida) return atsakyti(res, 422, { klaida: e.message });
       console.error(e);
       atsakyti(res, 500, { klaida: 'Serverio klaida.' });

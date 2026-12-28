@@ -1,9 +1,10 @@
 import type { Saugykla } from '../data/saugykla';
-import { arPatikrinta, MIESTAI } from '../domain/atranka';
+import { arPatikrinta, matoLentoje, MIESTAI } from '../domain/atranka';
 import * as byla from '../domain/byla';
 import { faktai } from '../domain/faktai';
 import { naujasId, reikia } from '../domain/pagalbines';
 import type { Byla, Patikrinimas, Tiekejas } from '../domain/tipai';
+import type { Kaip, Komentaras } from './komandos';
 
 /**
  * Komandos virš saugyklos. Naršyklės sąsaja ir server/ naudoja tą pačią klasę,
@@ -20,10 +21,36 @@ export class Paslauga {
     return (await this.s.bylos()).sort((a, b) => b.sukurta.localeCompare(a.sukurta));
   }
 
-  async byla(id: string): Promise<Byla> {
+  async byla(id: string, _kaip?: Kaip): Promise<Byla> {
     const b = await this.s.byla(id);
     reikia(b, 'Byla nerasta.');
     return b;
+  }
+
+  /* Naršyklės režime visos bylos yra vienoje vietoje – vaizdai atsirenka patys. */
+  klientoBylos(): Promise<Byla[]> {
+    return this.bylos();
+  }
+  async lentosBylos(tiekejasId: string): Promise<Byla[]> {
+    const t = await this.tiekejas(tiekejasId);
+    return (await this.bylos()).filter((b) => matoLentoje(b, t));
+  }
+  tiekejoBylos(_tiekejasId: string): Promise<Byla[]> {
+    return this.bylos();
+  }
+
+  /** Vieši komentarai apie užbaigtus darbus – be kliento ir automobilio duomenų. */
+  async komentarai(tiekejasId: string): Promise<Komentaras[]> {
+    return (await this.bylos())
+      .filter((b) => b.busena === 'uzbaigta' && b.patvirtinimas?.tiekejasId === tiekejasId && b.atsiliepimas)
+      .map((b) => ({
+        uzbaigta: b.uzbaigimas!.laikas, specializacija: b.specializacija, tekstas: b.atsiliepimas!.tekstas,
+        ...(b.atsiliepimas!.atsakymas && { atsakymas: b.atsiliepimas!.atsakymas.tekstas }),
+      }));
+  }
+
+  nuotraukaPagalId(id: string) {
+    return this.s.nuotrauka(id);
   }
 
   /** Abėcėlės tvarka: už vietą sąraše mokėti negalima. */

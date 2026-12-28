@@ -4,8 +4,8 @@ info:
   version: 0.1.0
   description: |
     Vietinis prototipo API (server/). Sumos – centais, kiekiai ir valandos – šimtosiomis (1,5 -> 150).
-    Klaidos: {"klaida": "..."}; 400 blogas JSON, 401 nėra rakto, 403 netinkamas raktas, 404 nerasta,
-    409 byla pakeista kitur, 413 per didelė užklausa, 422 pažeista taisyklė.
+    Klaidos: {"klaida": "..."}; 400 blogas JSON, 401 nėra rakto, 403 kito tipo raktas, 404 nerasta,
+    409 matomi duomenys paseno (byla pakeista, kita suma), 413 per didelė užklausa, 422 pažeista taisyklė.
 
     Webhook: POST su {"ivykis","bylaId","laikas"}. Antraštės X-Mechanikas-Timestamp ir
     X-Mechanikas-Signature = "sha256=" + HMAC_SHA256(paslaptis, laikas + "." + kūnas) hex.
@@ -48,10 +48,16 @@ paths:
         '200': { description: Gerai }
   /api/tiekejai/{id}:
     get:
-      summary: "Tiekėjo faktai, komentarai ir atsakymai. Be rakto."
+      summary: "Tiekėjo faktai, komentarai (data, sritis, tekstas, atsakymas). Be rakto."
       security: []
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Gerai }
+  /api/as:
+    get:
+      summary: "Kam priklauso raktas: {tiekejas} arba {bylaId}. Reikia bet kurio rakto."
+      security: [{ raktas: [] }]
       responses:
         '200': { description: Gerai }
   /api/bylos:
@@ -181,7 +187,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [galutineSumaCt, garantija], properties: { galutineSumaCt: { type: integer, minimum: 0 }, garantija: { type: object, required: [dalimsMen, darbuiMen], properties: { dalimsMen: { type: integer }, darbuiMen: { type: integer }, kmRiba: { type: integer }, salygos: { type: string } } } } }
+            schema: { type: object, required: [galutineSumaCt, garantija], properties: { galutineSumaCt: { type: integer, minimum: 0 }, matytaPatvirtintaCt: { type: integer, minimum: 0, description: "patvirtinta suma, kurią matė servisas; nesutapus – 409" }, garantija: { type: object, required: [dalimsMen, darbuiMen], properties: { dalimsMen: { type: integer }, darbuiMen: { type: integer }, kmRiba: { type: integer }, salygos: { type: string } } } } }
       responses:
         '200': { description: Gerai }
   /api/bylos/{id}/sumoketa:

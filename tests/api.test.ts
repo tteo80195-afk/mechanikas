@@ -84,7 +84,7 @@ describe('API', () => {
     // Tiekėjas negali patvirtinti už klientą, klientas – keisti už tiekėją
     expect((await kviesti('POST', `${kelias}/patvirtinimas`, servisas, { samataId, sumaCt: 8500 })).kodas).toBe(403);
     expect((await kviesti('POST', `${kelias}/samata`, klientas, samataApi)).kodas).toBe(403);
-    expect((await kviesti('POST', `${kelias}/patvirtinimas`, klientas, { samataId, sumaCt: 1 })).kodas).toBe(422);
+    expect((await kviesti('POST', `${kelias}/patvirtinimas`, klientas, { samataId, sumaCt: 1 })).kodas).toBe(409);
     expect((await kviesti('POST', `${kelias}/patvirtinimas`, klientas, { samataId, sumaCt: 8500 })).kodas).toBe(200);
 
     expect((await kviesti('GET', kelias, kitas)).kodas).toBe(404);

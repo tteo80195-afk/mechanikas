@@ -22,13 +22,14 @@ function korta(b: Byla): Html {
 }
 
 export async function pradzia(ctx: Ctx): Promise<Vaizdas> {
-  const bylos = await ctx.p.bylos();
+  const bylos = await ctx.p.klientoBylos();
   return {
     skirtukas: 'klientas',
     antraste: 'Mano remonto bylos',
     turinys: html`
       <a class="mygtukas pilnas" href="#/klientas/naujas">Aprašyti gedimą</a>
-      ${bylos.length ? bylos.map(korta) : html`<p class="pastaba">Bylų dar nėra.</p>`}`,
+      ${bylos.length ? bylos.map(korta) : html`<p class="pastaba">Bylų dar nėra.</p>`}
+      <p class="pastaba"><a href="#/serveris">${ctx.serveris ? 'Serverio nustatymai ir raktai' : 'Vietinis serveris (bandymams)'}</a></p>`,
   };
 }
 
@@ -125,7 +126,8 @@ async function samatosKorta(ctx: Ctx, b: Byla, s: Samata, t: Tiekejas): Promise<
 }
 
 export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
-  const b = await ctx.p.byla(id);
+  const b = await ctx.p.byla(id, 'klientas');
+  const raktas = ctx.serveris?.klientoRaktai()[b.id];
   const tiekejai = new Map((await ctx.p.tiekejai()).map((t) => [t.id, t]));
   const g = galiojanti(b);
   const laukia = b.pakeitimai.find((p) => p.busena === 'laukia');
@@ -134,7 +136,7 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
   const samatos = await Promise.all(aktyvios.map((s) => samatosKorta(ctx, b, s, tiekejai.get(s.tiekejasId)!)));
   const i = b.irodymai;
   const u = b.uzbaigimas;
-  const istorija = (await ctx.p.bylos()).filter((x) =>
+  const istorija = (await ctx.p.klientoBylos()).filter((x) =>
     x.id !== b.id && x.busena === 'uzbaigta'
     && normalizuotiNr(x.automobilis.valstybinisNr) === b.automobilis.valstybinisNr);
 
@@ -207,6 +209,9 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
       <a class="mygtukas pilnas" href="#/spausdinti/${b.id}">Įrodymų suvestinė ginčui</a>
       ${bylosIvykiai(b).length > 0 && html`<button class="mygtukas pilnas antrinis" id="kalendorius">Įtraukti į kalendorių (.ics)</button>`}
       ${b.busena === 'atvira' && html`<form id="atsaukti"><button class="nuoroda">Atšaukti užklausą</button></form>`}
+      ${raktas && html`<details class="korta"><summary>Bylos raktas</summary>
+        <p class="pastaba">Juo šią bylą atidarysite kitame įrenginyje. Niekam jo nesiųskite – su juo galima patvirtinti sumas.</p>
+        <label>Raktas<input readonly value="${raktas}" spellcheck="false"></label></details>`}
       <details class="korta"><summary>Bylos žurnalas</summary>${zurnalas(b)}</details>`,
 
     susieti(el) {

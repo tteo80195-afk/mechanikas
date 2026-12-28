@@ -1,6 +1,6 @@
 import { atstumasKm, galiTeiktiSamata, matoLentoje, MIESTAI } from '../domain/atranka';
 import { arGalioja, galiojanti, irasytiIrodymus, siulytiPakeitima, trukstaIrodymu, vertintiPakeitima } from '../domain/byla';
-import { DalykineKlaida, vietineData } from '../domain/pagalbines';
+import { DalykineKlaida, reikia, vietineData } from '../domain/pagalbines';
 import { eurai, skaitytiX100, skirtumoTekstas, suma } from '../domain/pinigai';
 import type { Byla, DaliesTipas, Eilute, SenosDalys, Specializacija, Tiekejas, Vaidmuo } from '../domain/tipai';
 import { saskaituCsv } from '../integrations/csv';
@@ -14,15 +14,21 @@ import { html, type Html } from './html';
 
 const RAKTAS = 'mechanikas.tiekejas';
 
-/** Prototipe nėra prisijungimo – tiekėjas pasirenkamas iš sąrašo. */
+/** Naršyklės režime prisijungimo nėra – tiekėjas pasirenkamas iš sąrašo; serverio režime jį nustato raktas. */
 async function dabartinis(ctx: Ctx): Promise<{ visi: Tiekejas[]; t: Tiekejas }> {
+  if (ctx.serveris) {
+    const t = await ctx.serveris.manoTiekejas();
+    reikia(t, 'Šiam vaizdui reikia tiekėjo rakto. Įveskite jį: Klientas → Serverio nustatymai ir raktai.');
+    return { visi: [t], t };
+  }
   const visi = await ctx.p.tiekejai();
   return { visi, t: visi.find((x) => x.id === localStorage.getItem(RAKTAS)) ?? visi.find((x) => x.id === 'demo-servisas') ?? visi[0]! };
 }
 
 function parinkiklis(visi: Tiekejas[], t: Tiekejas): Html {
-  return html`<label class="parinkiklis">Žiūrite kaip
-    <select data-tiekejas>${visi.map((x) => html`<option value="${x.id}" ${x.id === t.id ? 'selected' : ''}>${x.pavadinimas}</option>`)}</select></label>
+  return html`${visi.length > 1 ? html`<label class="parinkiklis">Žiūrite kaip
+    <select data-tiekejas>${visi.map((x) => html`<option value="${x.id}" ${x.id === t.id ? 'selected' : ''}>${x.pavadinimas}</option>`)}</select></label>`
+    : html`<p class="parinkiklis">Prisijungta: <b>${t.pavadinimas}</b></p>`}
     <p class="pastaba">${VAIDMUO[t.vaidmuo]} · ${t.miestas}, iki ${t.spindulysKm} km · ${t.specializacijos.map((s) => SPEC[s]).join(', ')}</p>`;
 }
 
@@ -38,7 +44,7 @@ const auto = (b: Byla) => `${b.automobilis.marke} ${b.automobilis.modelis}${b.au
 
 export async function lenta(ctx: Ctx): Promise<Vaizdas> {
   const { visi, t } = await dabartinis(ctx);
-  const uzklausos = (await ctx.p.bylos()).filter((b) => matoLentoje(b, t));
+  const uzklausos = await ctx.p.lentosBylos(t.id);
   return {
     skirtukas: 'lenta',
     antraste: 'Darbų lenta',
@@ -57,7 +63,7 @@ export async function lenta(ctx: Ctx): Promise<Vaizdas> {
 
 export async function lentosByla(ctx: Ctx, id: string): Promise<Vaizdas> {
   const { visi, t } = await dabartinis(ctx);
-  const b = await ctx.p.byla(id);
+  const b = await ctx.p.byla(id, 'tiekejas');
   const pagrindas = { skirtukas: 'lenta' as const, antraste: auto(b), atgal: '#/lenta' };
   if (!matoLentoje(b, t)) {
     return {
@@ -141,7 +147,7 @@ export async function lentosByla(ctx: Ctx, id: string): Promise<Vaizdas> {
 
 export async function servisas(ctx: Ctx): Promise<Vaizdas> {
   const { visi, t } = await dabartinis(ctx);
-  const bylos = await ctx.p.bylos();
+  const bylos = await ctx.p.tiekejoBylos(t.id);
   const mano = bylos.filter((b) => b.patvirtinimas?.tiekejasId === t.id);
   const laukia = bylos.filter((b) => b.busena === 'atvira' && b.samatos.some((s) => s.tiekejasId === t.id && s.busena === 'aktyvi'));
   const korta = (b: Byla, nuoroda: string) => html`<a class="korta" href="${nuoroda}">
@@ -162,7 +168,7 @@ export async function servisas(ctx: Ctx): Promise<Vaizdas> {
       <div class="du"><button class="mygtukas antrinis" id="csv">Darbai apskaitai (CSV)</button>
         <button class="mygtukas antrinis" id="kalendorius">Kalendorius (.ics)</button></div>
 
-      <details class="korta"><summary>Naujas tiekėjas</summary>
+      ${!ctx.serveris && html`<details class="korta"><summary>Naujas tiekėjas</summary>
         <form id="naujas" novalidate>
           <label>Pavadinimas<input name="pavadinimas"></label>
           <label>Vaidmuo<select name="vaidmuo">${Object.entries(VAIDMUO).map(([v, x]) => html`<option value="${v}">${x}</option>`)}</select></label>
@@ -171,7 +177,7 @@ export async function servisas(ctx: Ctx): Promise<Vaizdas> {
           <fieldset><legend>Specializacijos</legend>${Object.entries(SPEC).map(([v, x]) =>
             html`<label class="varnele"><input type="checkbox" name="spec" value="${v}">${x}</label>`)}</fieldset>
           <button class="mygtukas pilnas">Registruoti</button>
-        </form></details>
+        </form></details>`}
 `,
 
     susieti(el) {
@@ -209,7 +215,7 @@ function pakeitimoForma(eilutes: Eilute[], pabaiga: string): Html {
 
 export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
   const { visi, t } = await dabartinis(ctx);
-  const b = await ctx.p.byla(id);
+  const b = await ctx.p.byla(id, 'tiekejas');
   const pagrindas = { skirtukas: 'servisas' as const, antraste: auto(b), atgal: '#/servisas' };
   const g = galiojanti(b);
   if (!g || b.patvirtinimas!.tiekejasId !== t.id) {
@@ -358,7 +364,7 @@ export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
 export async function profilis(ctx: Ctx, id: string): Promise<Vaizdas> {
   const t = await ctx.p.tiekejas(id);
   const f = await ctx.p.faktai(id);
-  const darbai = (await ctx.p.bylos()).filter((b) => b.busena === 'uzbaigta' && b.patvirtinimas?.tiekejasId === id);
+  const komentarai = await ctx.p.komentarai(id);
   const eil = (pav: string, k: number) => html`<dt>${pav}</dt><dd>${f.uzbaigta ? `${k} iš ${f.uzbaigta}` : '—'}</dd>`;
   return {
     skirtukas: 'klientas',
@@ -374,10 +380,10 @@ export async function profilis(ctx: Ctx, id: string): Promise<Vaizdas> {
         ${eil('Baigta laiku', f.laiku)}
         ${f.klientasNurodeDaugiau > 0 ? eil('Klientas nurodė, kad paprašė daugiau', f.klientasNurodeDaugiau) : ''}
       </dl><p class="pastaba">Jokių balų ir mokamų vietų.</p></section>
-      ${darbai.filter((b) => b.atsiliepimas).map((b) => html`<section class="korta">
-        <small>${data(b.uzbaigimas!.laikas)} · ${SPEC[b.specializacija]}</small>
-        ${b.atsiliepimas!.tekstas && html`<p>${b.atsiliepimas!.tekstas}</p>`}
-        ${b.atsiliepimas!.atsakymas && html`<blockquote><small>Tiekėjo atsakymas</small>${b.atsiliepimas!.atsakymas!.tekstas}</blockquote>`}
+      ${komentarai.map((k) => html`<section class="korta">
+        <small>${data(k.uzbaigta)} · ${SPEC[k.specializacija]}</small>
+        ${k.tekstas && html`<p>${k.tekstas}</p>`}
+        ${k.atsakymas && html`<blockquote><small>Tiekėjo atsakymas</small>${k.atsakymas}</blockquote>`}
       </section>`)}`,
   };
 }

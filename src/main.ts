@@ -5,6 +5,9 @@ import { uzpildytiDemo } from './data/demo';
 import { bylosNuotraukos } from './domain/byla';
 import { IndexedDbSaugykla } from './data/indexeddb';
 import type { Saugykla } from './data/saugykla';
+import type { Komandos } from './app/komandos';
+import { ServerioPaslauga } from './data/serveris';
+import { REZIMAS, serveris } from './ui/serveris';
 import { islaikytiIvestis } from './ui/islaikymas';
 import { atsisiusti, ikeltiNuotraukas, type Ctx, type Vaizdas } from './ui/bendri';
 import { html } from './ui/html';
@@ -16,6 +19,7 @@ const DB = 'mechanikas';
 
 const MARSRUTAI: [RegExp, (ctx: Ctx, id: string) => Promise<Vaizdas>][] = [
   [/^#\/klientas$/, pradzia],
+  [/^#\/serveris$/, serveris],
   [/^#\/klientas\/naujas$/, naujas],
   [/^#\/klientas\/byla\/(\w+)$/, bylosVaizdas],
   [/^#\/lenta$/, lenta],
@@ -29,21 +33,27 @@ const MARSRUTAI: [RegExp, (ctx: Ctx, id: string) => Promise<Vaizdas>][] = [
 
 async function paleisti(): Promise<void> {
   const saknis = document.getElementById('app')!;
-  let saugykla: Saugykla;
+  const serveryje = localStorage.getItem(REZIMAS) === 'serveris' ? new ServerioPaslauga(localStorage) : undefined;
+  let saugykla: Saugykla | undefined;
+  let vietine: Paslauga | undefined;
   let laikina = false;
-  try {
-    saugykla = await IndexedDbSaugykla.atidaryti(DB);
-  } catch {
-    saugykla = new AtmintiesSaugykla();
-    laikina = true;
+  if (!serveryje) {
+    try {
+      saugykla = await IndexedDbSaugykla.atidaryti(DB);
+    } catch {
+      saugykla = new AtmintiesSaugykla();
+      laikina = true;
+    }
+    await uzpildytiDemo(saugykla, new Date());
+    vietine = new Paslauga(saugykla);
   }
-  await uzpildytiDemo(saugykla, new Date());
-  const p = new Paslauga(saugykla);
+  const p: Komandos = serveryje ?? vietine!;
 
   let eiles = 0;
   let perejimai = 0;
   const ctx: Ctx = {
     p,
+    serveris: serveryje,
     eiti: (h) => { location.hash = h; },
     perpiesti: (svarus) => piesti(false, svarus),
     pranesti(t) {
@@ -86,9 +96,10 @@ async function paleisti(): Promise<void> {
         ${v.atgal ? html`<a class="atgal" href="${v.atgal}" aria-label="Atgal">‹</a>` : html`<span class="logo" aria-hidden="true">M</span>`}
         <h1>${v.antraste}</h1>
       </header>
-      <p class="prototipas">Prototipas: duomenys tik šioje naršyklėje${laikina ? ' ir dings uždarius (saugykla neprieinama)' : ''}. DEMO tiekėjai išgalvoti.</p>
+      <p class="prototipas">${serveryje ? 'Prototipas: serverio režimas (vietinis API).'
+        : `Prototipas: duomenys tik šioje naršyklėje${laikina ? ' ir dings uždarius (saugykla neprieinama)' : ''}.`} DEMO tiekėjai išgalvoti.</p>
       <main>${v.turinys}
-        ${hash === '#/klientas' ? html`<footer>
+        ${hash === '#/klientas' && vietine ? html`<footer>
           <button class="nuoroda" id="kopija">Atsisiųsti savo duomenų kopiją (JSON)</button>
           <button class="nuoroda" id="isvalyti">Ištrinti visus šios naršyklės duomenis</button></footer>` : ''}
       </main>
@@ -105,9 +116,9 @@ async function paleisti(): Promise<void> {
     }
     v.susieti?.(main);
     main.querySelector('#kopija')?.addEventListener('click', async () => {
-      const bylos = await p.bylos();
+      const bylos = await vietine!.bylos();
       const ids = new Set(bylos.flatMap(bylosNuotraukos));
-      const nuotraukos = await Promise.all([...ids].map((id) => saugykla.nuotrauka(id)));
+      const nuotraukos = await Promise.all([...ids].map((id) => saugykla!.nuotrauka(id)));
       atsisiusti('mechanikas-kopija.json', JSON.stringify({ bylos, tiekejai: await p.tiekejai(), nuotraukos }), 'application/json');
     });
     main.querySelector('#isvalyti')?.addEventListener('click', () => {

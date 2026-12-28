@@ -1,4 +1,4 @@
-import type { Paslauga } from '../app/paslauga';
+import type { Komandos } from '../app/komandos';
 import { DalykineKlaida, naujasId } from '../domain/pagalbines';
 import { eurai, skaicius, skaitytiX100, suma } from '../domain/pinigai';
 import type { DaliesTipas, Eilute } from '../domain/tipai';
@@ -28,7 +28,7 @@ async function sumazinti(failas: File): Promise<string> {
   return c.toDataURL('image/jpeg', 0.75);
 }
 
-export async function irasytiNuotraukas(p: Paslauga, f: HTMLFormElement, vardas: string): Promise<string[]> {
+export async function irasytiNuotraukas(p: Komandos, f: HTMLFormElement, vardas: string): Promise<string[]> {
   const failai = Array.from(f.querySelector<HTMLInputElement>(`input[name="${vardas}"]`)?.files ?? []);
   if (failai.length > 8) throw new DalykineKlaida('Vienu kartu – ne daugiau kaip 8 nuotraukos.');
   // Pirma perskaitomos visos – sugedęs failas nepalieka saugykloje pusės rinkinio.

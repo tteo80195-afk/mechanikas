@@ -43,9 +43,9 @@ try {
   // Ilgas pavadinimas neužima viso ekrano; permatoma nuotrauka netampa juoda
   await h.eiti('#/klientas');
   const id = await naujaByla('A'.repeat(200), await h.foto('permatoma', true));
+  await page.waitForFunction(() => document.querySelector('.foto img')?.naturalWidth > 0);
   assert.ok((await page.locator('header.virsus').boundingBox()).height < 120, 'antraštė per aukšta');
   await h.patikrintiPloti('ilgas pavadinimas');
-  await page.waitForFunction(() => document.querySelector('.foto img')?.naturalWidth > 0);
   const spalva = await page.locator('.foto img').first().evaluate((i) => {
     const c = document.createElement('canvas');
     c.width = i.naturalWidth; c.height = i.naturalHeight;
