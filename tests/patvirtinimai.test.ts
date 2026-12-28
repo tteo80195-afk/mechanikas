@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import {
+  atsakytiIPakeitima, atsaukti, galiojanti, patvirtintiSamata, pateiktiSamata, siulytiPakeitima, uzbaigti,
+  vertintiPakeitima,
+} from '../src/domain/byla';
+import type { Byla, Eilute } from '../src/domain/tipai';
+import { DABAR, dalis, darbas, patvirtinta, samata, suIrodymais, suSamata, tiekejas } from './pagalba';
+
+const GARANTIJA = { dalimsMen: 6, darbuiMen: 3, salygos: '' };
+
+const keisti = (b: Byla, eilutes: Eilute[], x: { nuotraukos?: string[]; pabaigosData?: string; priezastis?: string } = {}) =>
+  siulytiPakeitima(b, 't1', {
+    priezastis: x.priezastis ?? 'Rastas įskilęs diskas',
+    eilutes,
+    pabaigosData: x.pabaigosData ?? '2026-01-15',
+    nuotraukos: x.nuotraukos ?? ['foto'],
+  }, DABAR);
+
+describe('sąmatos patvirtinimas', () => {
+  it('patvirtina matytą sumą ir pradeda darbus', () => {
+    const b = patvirtinta();
+    expect(b.busena).toBe('vykdoma');
+    expect(b.patvirtinimas?.sumaCt).toBe(8500);
+    expect(b.samatos[0]!.busena).toBe('patvirtinta');
+  });
+
+  it('neleidžia patvirtinti, jei ekrane matyta kita suma', () => {
+    const b = suSamata();
+    expect(() => patvirtintiSamata(b, b.samatos[0]!.id, 8000, DABAR)).toThrow(/Suma pasikeitė/);
+  });
+
+  it('pakeistos sąmatos senos versijos patvirtinti negalima', () => {
+    const b1 = suSamata();
+    const b2 = pateiktiSamata(b1, tiekejas(), samata([dalis({ vienetoKainaCt: 9000 })]), DABAR);
+    expect(() => patvirtintiSamata(b2, b1.samatos[0]!.id, 8500, DABAR)).toThrow(/pakeitė/);
+  });
+
+  it('negalioja pasibaigus terminui, bet galioja paskutinę dieną', () => {
+    const b = suSamata();
+    const id = b.samatos[0]!.id;
+    expect(() => patvirtintiSamata(b, id, 8500, new Date(2026, 0, 21, 0, 1))).toThrow(/galiojimas/);
+    expect(patvirtintiSamata(b, id, 8500, new Date(2026, 0, 20, 23, 59)).busena).toBe('vykdoma');
+  });
+
+  it('antrą kartą patvirtinti ar atšaukti negalima', () => {
+    const b = patvirtinta();
+    expect(() => patvirtintiSamata(b, b.samatos[0]!.id, 8500, DABAR)).toThrow();
+    expect(() => atsaukti(b, DABAR)).toThrow();
+  });
+
+  it('funkcijos nekeičia perduotos bylos', () => {
+    const b = suSamata();
+    const kopija = structuredClone(b);
+    patvirtintiSamata(b, b.samatos[0]!.id, 8500, DABAR);
+    expect(b).toEqual(kopija);
+  });
+});
+
+describe('kada reikia naujo patvirtinimo', () => {
+  const senos = [dalis(), darbas()];
+  const vertinti = (naujos: Eilute[], data = '2026-01-15') => vertintiPakeitima(senos, naujos, '2026-01-15', data);
+
+  it.each([
+    ['nauja eilutė', [...senos, dalis({ id: 'x' })]],
+    ['brangesnė dalis', [dalis({ vienetoKainaCt: 4001 }), darbas()]],
+    ['didesnis kiekis', [dalis({ kiekisX100: 200 }), darbas()]],
+    ['daugiau valandų', [dalis(), darbas({ valandosX100: 175 })]],
+    ['didesnis įkainis', [dalis(), darbas({ ikainisCt: 3100 })]],
+    ['naudota vietoj analogo, net pigiau', [dalis({ daliesTipas: 'naudota', vienetoKainaCt: 100 }), darbas()]],
+    ['pakeistas pavadinimas', [dalis({ pavadinimas: 'Kita' }), darbas()]],
+    ['eilutė pakeista kita už tą pačią sumą', [dalis({ id: 'kita' }), darbas()]],
+  ])('%s – reikia patvirtinimo ir nuotraukos', (_, naujos) => {
+    const v = vertinti(naujos);
+    expect(v.priezastys.length).toBeGreaterThan(0);
+    expect(v.reikiaNuotraukos).toBe(true);
+  });
+
+  it('vėlesnė data – reikia patvirtinimo, nuotraukos nereikia', () => {
+    const v = vertinti(senos, '2026-01-16');
+    expect(v.priezastys).toHaveLength(1);
+    expect(v.reikiaNuotraukos).toBe(false);
+  });
+
+  it('grynas atpiginimas – patvirtinimo nereikia', () => {
+    expect(vertinti([dalis({ vienetoKainaCt: 3000 })], '2026-01-14').priezastys).toEqual([]);
+  });
+});
+
+describe('pakeitimai', () => {
+  const brangiau = [dalis(), darbas(), dalis({ id: 'x', pavadinimas: 'Diskas', vienetoKainaCt: 2500 })];
+
+  it('brangimas be nuotraukos ar paaiškinimo atmetamas', () => {
+    expect(() => keisti(patvirtinta(), brangiau, { nuotraukos: [] })).toThrow(/nuotrauka/);
+    expect(() => keisti(patvirtinta(), brangiau, { priezastis: ' ' })).toThrow(/Paaiškinkite/);
+  });
+
+  it('kol klientas nepatvirtino, galioja sena suma', () => {
+    const b = keisti(patvirtinta(), brangiau);
+    expect(b.pakeitimai[0]!.busena).toBe('laukia');
+    expect(galiojanti(b)!.sumaCt).toBe(8500);
+  });
+
+  it('patvirtinus galioja nauja suma, pradinė išlieka', () => {
+    let b = keisti(patvirtinta(), brangiau);
+    b = atsakytiIPakeitima(b, b.pakeitimai[0]!.id, true, 11000, DABAR);
+    expect(galiojanti(b)!.sumaCt).toBe(11000);
+    expect(b.patvirtinimas!.sumaCt).toBe(8500);
+  });
+
+  it('atmetus lieka sena suma', () => {
+    let b = keisti(patvirtinta(), brangiau);
+    b = atsakytiIPakeitima(b, b.pakeitimai[0]!.id, false, 11000, DABAR);
+    expect(galiojanti(b)!.sumaCt).toBe(8500);
+    expect(() => atsakytiIPakeitima(b, b.pakeitimai[0]!.id, true, 11000, DABAR)).toThrow();
+  });
+
+  it('neleidžia dviejų laukiančių pakeitimų ir užbaigimo, kol laukiama', () => {
+    const b = keisti(suIrodymais(), brangiau);
+    expect(() => keisti(b, brangiau)).toThrow(/neatsakė/);
+    expect(() => uzbaigti(b, 't1', { galutineSumaCt: 8500, garantija: GARANTIJA }, DABAR)).toThrow(/neatsakytas/);
+  });
+
+  it('atpiginimas pritaikomas iš karto', () => {
+    const b = keisti(patvirtinta(), [dalis({ vienetoKainaCt: 3000 }), darbas()], { nuotraukos: [], priezastis: '' });
+    expect(b.pakeitimai[0]!.busena).toBe('automatinis');
+    expect(galiojanti(b)!.sumaCt).toBe(7500);
+  });
+
+  it('kitas tiekėjas keisti negali; nepakeitus nieko – klaida', () => {
+    expect(() => siulytiPakeitima(patvirtinta(), 't2', {
+      priezastis: 'x', eilutes: brangiau, pabaigosData: '2026-01-15', nuotraukos: ['f'],
+    }, DABAR)).toThrow(/kitas tiekėjas/);
+    expect(() => keisti(patvirtinta(), [dalis(), darbas()])).toThrow(/Niekas nepasikeitė/);
+  });
+});
