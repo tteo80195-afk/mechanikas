@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "node e2e/srautas.mjs && node e2e/kampai.mjs && node e2e/serveris.mjs",
+    "e2e": "vite build --logLevel warn && node e2e/srautas.mjs && node e2e/kampai.mjs && node e2e/serveris.mjs",
     "serveris": "vite build --ssr server/main.ts --outDir dist-server --logLevel warn && node dist-server/main.js"
   },
   "devDependencies": {

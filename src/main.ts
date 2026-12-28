@@ -51,6 +51,9 @@ async function paleisti(): Promise<void> {
 
   let eiles = 0;
   let perejimai = 0;
+  let piesiama = 0;
+  let renkamasiFaila = false;
+  let parodyta = '';
   const ctx: Ctx = {
     p,
     serveris: serveryje,
@@ -71,7 +74,26 @@ async function paleisti(): Promise<void> {
     },
   };
 
-  async function piesti(naujasPuslapis: boolean, svarus = false): Promise<void> {
+  /** atnaujinimas: „auto“ – grįžus į langą, „ranka“ – paspaudus; tada be pakeitimų niekas neperpiešiama. */
+  async function piesti(naujasPuslapis: boolean, svarus = false, atnaujinimas?: 'auto' | 'ranka'): Promise<void> {
+    piesiama++;
+    try {
+      await piestiVaizda(naujasPuslapis, svarus, atnaujinimas);
+    } finally {
+      piesiama--;
+    }
+  }
+
+  const issiunciama = () => saknis.querySelector('form[data-issiusta]') !== null;
+
+  function atnaujinti(kaip: 'auto' | 'ranka'): void {
+    if (piesiama || issiunciama() || document.visibilityState !== 'visible') return;
+    // Telefone atidarius nuotraukų parinkiklį ar kamerą puslapis pasislepia – perpiešus parinkta nuotrauka dingtų.
+    if (kaip === 'auto' && renkamasiFaila) return;
+    void piesti(false, false, kaip);
+  }
+
+  async function piestiVaizda(naujasPuslapis: boolean, svarus: boolean, atnaujinimas?: 'auto' | 'ranka'): Promise<void> {
     const sitas = ++eiles;
     if (naujasPuslapis) ctx.isvalytiPranesima();
     const hash = location.hash || '#/klientas';
@@ -81,12 +103,25 @@ async function paleisti(): Promise<void> {
       const [r, vaizdas] = rasta ?? MARSRUTAI[0]!;
       v = await vaizdas(ctx, hash.match(r)?.[1] ?? '');
     } catch (e) {
+      // Atnaujinant nepavykus (pvz., nutrūkus ryšiui) ekrane lieka tai, kas buvo.
+      if (atnaujinimas) {
+        ctx.pranesti(e instanceof Error ? e.message : String(e));
+        return;
+      }
       v = {
         skirtukas: 'klientas', antraste: 'Nepavyko atidaryti', atgal: '#/klientas',
         turinys: html`<p class="klaida">${e instanceof Error ? e.message : String(e)}</p>`,
       };
     }
-    if (sitas !== eiles) return;
+    // Kol buvo skaitoma, vartotojas galėjo pereiti kitur ar išsiųsti formą.
+    if (sitas !== eiles || (atnaujinimas && issiunciama())) return;
+    // Suvestinės sudarymo laikas keičiasi savaime – į palyginimą neįtraukiamas.
+    const turinys = v.antraste + v.turinys.s.replace(/<span data-laikas>[^<]*<\/span>/, '');
+    if (atnaujinimas && turinys === parodyta) {
+      if (atnaujinimas === 'ranka') ctx.pranesti('Naujų pakeitimų nėra.');
+      return;
+    }
+    parodyta = turinys;
     const y = window.scrollY;
     const sena = naujasPuslapis || svarus ? null : saknis.querySelector<HTMLElement>('main');
     const skirtukas = (id: Vaizdas['skirtukas'], t: string) =>
@@ -95,6 +130,7 @@ async function paleisti(): Promise<void> {
       <header class="virsus">
         ${v.atgal ? html`<a class="atgal" href="${v.atgal}" aria-label="Atgal">‹</a>` : html`<span class="logo" aria-hidden="true">M</span>`}
         <h1>${v.antraste}</h1>
+        <button type="button" class="atnaujinti" data-atnaujinti>Atnaujinti</button>
       </header>
       <p class="prototipas">${serveryje ? 'Prototipas: serverio režimas (vietinis API).'
         : `Prototipas: duomenys tik šioje naršyklėje${laikina ? ' ir dings uždarius (saugykla neprieinama)' : ''}.`} DEMO tiekėjai išgalvoti.</p>
@@ -128,12 +164,32 @@ async function paleisti(): Promise<void> {
       localStorage.removeItem('mechanikas.tiekejas');
     });
     window.scrollTo(0, naujasPuslapis ? 0 : y);
+    if (atnaujinimas) ctx.pranesti('Duomenys atnaujinti.');
     await ikeltiNuotraukas(main, p);
     main.dispatchEvent(new CustomEvent('nuotraukos-ikeltos'));
   }
 
+  saknis.addEventListener('click', (e) => {
+    const el = e.target as HTMLElement;
+    if (el instanceof HTMLInputElement && el.type === 'file') renkamasiFaila = true;
+    if (el.closest('[data-atnaujinti]')) atnaujinti('ranka');
+    // Paspaudus jau atidarytą skirtuką adresas nesikeičia, todėl perskaitoma čia.
+    const skirtukas = el.closest<HTMLAnchorElement>('.apacia a');
+    if (skirtukas && skirtukas.hash === (location.hash || '#/klientas')) {
+      e.preventDefault();
+      window.scrollTo(0, 0);
+      atnaujinti('ranka');
+    }
+  });
+  const failasParinktas = () => { renkamasiFaila = false; };
+  saknis.addEventListener('change', failasParinktas);
+  saknis.addEventListener('cancel', failasParinktas, true);
+  document.addEventListener('visibilitychange', () => atnaujinti('auto'));
+  addEventListener('focus', () => atnaujinti('auto'));
+
   addEventListener('hashchange', () => {
     perejimai++;
+    renkamasiFaila = false;
     void piesti(true);
   });
   await piesti(true);

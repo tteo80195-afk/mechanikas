@@ -113,11 +113,11 @@ async function samatosKorta(ctx: Ctx, b: Byla, s: Samata, t: Tiekejas): Promise<
     <p class="pastaba">Galioja iki ${s.galiojaIki} · žada baigti iki ${s.pabaigosData}</p>
     ${b.busena === 'atvira' && s.busena === 'aktyvi' && (negalioja
       ? html`<p class="klaida">${negalioja}</p>`
-      : html`<form data-tvirtinti="${s.id}" data-suma="${viso}">
+      : html`<form id="tvirtinti-${s.id}" data-tvirtinti="${s.id}" data-suma="${viso}">
           <label class="varnele"><input type="checkbox" name="sutinku">Patvirtinu ${eurai(viso)} ir pabaigą iki ${s.pabaigosData}. Brangiau – tik man dar kartą patvirtinus.</label>
           <button class="mygtukas pilnas">Patvirtinti sąmatą</button>
         </form>`)}
-    ${b.busena === 'atvira' && s.busena === 'aktyvi' && b.antraNuomone?.samataId !== s.id && html`<form data-antra="${s.id}">
+    ${b.busena === 'atvira' && s.busena === 'aktyvi' && b.antraNuomone?.samataId !== s.id && html`<form id="antra-${s.id}" data-antra="${s.id}">
       <details><summary>Prašyti antros nuomonės</summary>
         <label class="varnele"><input type="checkbox" name="rodyti" checked>Rodyti kitiems šią sąmatą (be serviso pavadinimo)</label>
         <button class="mygtukas pilnas antrinis">Prašyti antros nuomonės</button>

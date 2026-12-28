@@ -153,6 +153,7 @@ export async function vykdyti(ctx: Ctx, el: HTMLElement, veiksmas: () => Promise
     // Jei vartotojas jau perėjo kitur, senos formos klaidos nerodome.
     if (el.isConnected) ctx.pranesti(klaida.textContent);
   } finally {
+    delete el.dataset.issiusta;
     mygtukai.forEach((m) => (m.disabled = false));
   }
 }

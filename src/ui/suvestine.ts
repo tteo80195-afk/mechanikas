@@ -29,7 +29,7 @@ export async function suvestine(ctx: Ctx, id: string, kaipTiekejas = false): Pro
     turinys: html`<button class="mygtukas pilnas nespausdinti" id="spausdinti" disabled>Ruošiama…</button>
     <article class="suvestine">
       <h1>Remonto bylos įrodymų suvestinė</h1>
-      <p class="pastaba">Byla ${b.id} · sudaryta ${laikas(new Date().toISOString())}${b.demo ? ' · DEMO duomenys' : ''}.
+      <p class="pastaba">Byla ${b.id} · sudaryta <span data-laikas>${laikas(new Date().toISOString())}</span>${b.demo ? ' · DEMO duomenys' : ''}.
         Sudaryta iš šalių įvestų duomenų; tai ne ekspertizės išvada ir ne teisinė konsultacija.</p>
       <h2>Šalys ir automobilis</h2>
       <dl class="skirtumai">

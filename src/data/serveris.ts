@@ -5,6 +5,12 @@ import type { Faktai } from '../domain/faktai';
 import { DalykineKlaida, naujasId, PasenesVaizdas, reikia } from '../domain/pagalbines';
 import type { Byla, DaliesPasiulymas, Nuotrauka, Samata, Tiekejas } from '../domain/tipai';
 
+class ServerioAtsakymas extends DalykineKlaida {
+  constructor(pranesimas: string, readonly kodas: number) {
+    super(pranesimas);
+  }
+}
+
 /** localStorage arba testų pakaitalas. */
 export interface Atmintine {
   getItem(k: string): string | null;
@@ -93,7 +99,7 @@ export class ServerioPaslauga implements Komandos {
     if (r.ok) return d;
     const pranesimas = typeof d?.klaida === 'string' ? d.klaida : `Serverio klaida (${r.status}).`;
     if (r.status === 409) throw new PasenesVaizdas(pranesimas);
-    throw new DalykineKlaida(r.status === 401 ? 'Raktas netinka arba nebegalioja.' : pranesimas);
+    throw new ServerioAtsakymas(r.status === 401 ? 'Raktas netinka arba nebegalioja.' : pranesimas, r.status);
   }
 
   /** Serverio vaizdas (gali būti nepilnas) paverčiamas byla, kurią moka rodyti sąsaja. */
@@ -128,6 +134,8 @@ export class ServerioPaslauga implements Komandos {
   async klientoBylos(): Promise<Byla[]> {
     const rastos = await Promise.all(Object.entries(this.klientoRaktai()).map(([id, raktas]) =>
       this.kviesti('GET', `/api/bylos/${id}`, raktas).catch((e) => {
+        // Praleidžiama tik tai, ko šis raktas nebeatidaro. Nutrūkus ryšiui sąrašas neturi „ištuštėti“.
+        if (!(e instanceof ServerioAtsakymas && (e.kodas === 401 || e.kodas === 404))) throw e;
         console.warn(`Byla ${id} nepasiekiama: ${e.message}`);
         return undefined;
       })));

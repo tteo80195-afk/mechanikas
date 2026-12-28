@@ -14,6 +14,7 @@ a { color: var(--akcentas); }
 small { color: var(--blankus); font-size: .84rem; }
 
 .virsus { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; background: var(--tamsi); color: #fff; padding: 8px 12px; min-height: 52px; }
+.atnaujinti { margin-left: auto; flex: none; font: inherit; font-size: .8rem; font-weight: 600; color: #fff; background: transparent; border: 1px solid #7f93b3; border-radius: 8px; padding: 0 10px; min-height: 40px; cursor: pointer; }
 .atgal { color: #fff; font-size: 2rem; line-height: 1; text-decoration: none; padding: 0 12px 4px 4px; }
 .logo { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: #ffc83d; color: var(--tamsi); font-weight: 800; }
 .prototipas { margin: 0; padding: 4px 12px; background: var(--demesys-fonas); color: var(--demesys); font-size: .75rem; }
@@ -90,7 +91,7 @@ footer { margin-top: 24px; }
 #pranesimas.matomas { opacity: 1; }
 
 @media print {
-  .virsus, .apacia, .prototipas, .nespausdinti, #pranesimas, footer { display: none !important; }
+  .virsus, .apacia, .atnaujinti, .prototipas, .nespausdinti, #pranesimas, footer { display: none !important; }
   body { background: #fff; font-size: 11pt; }
   main { max-width: none; padding: 0; }
   .juosta { background: #fff; color: #000; border: 1px solid #000; }

@@ -6,20 +6,23 @@ import { preview } from 'vite';
 export async function paleisti(port, nustatymai = {}) {
   const serveris = await preview({ preview: { port, strictPort: true, ...nustatymai.preview } });
   const narsykle = await chromium.launch();
-  const kontekstas = await narsykle.newContext({
+  const telefonas = {
     viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
     locale: 'lt-LT', acceptDownloads: true,
-  });
+  };
+  const kontekstas = await narsykle.newContext(telefonas);
   const baze = serveris.resolvedUrls.local[0];
   const klaidos = [];
-  const naujasLangas = async () => {
-    const page = await kontekstas.newPage();
+  /** kur – kitas kontekstas, t. y. tarsi kita naršyklė. */
+  const naujasLangas = async (kur = kontekstas) => {
+    const page = await kur.newPage();
     page.on('pageerror', (e) => klaidos.push(e.message));
     page.on('console', (m) => m.type() === 'error' && klaidos.push(m.text()));
     return page;
   };
   return {
     baze, klaidos, kontekstas, naujasLangas,
+    kitaNarsykle: () => narsykle.newContext(telefonas),
     async baigti() {
       await narsykle.close();
       await serveris.close();
