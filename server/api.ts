@@ -7,12 +7,14 @@ import { DalykineKlaida, PasenesVaizdas } from '../src/domain/pagalbines';
 import { SPECIALIZACIJOS, type Byla, type Tiekejas } from '../src/domain/tipai';
 import { saskaituCsv } from '../src/integrations/csv';
 import { ics } from '../src/integrations/ics';
+import { isvalytiNuotrauka } from './foto';
 import * as iv from './ivestis';
 import { pranestiTiekejams, tikrintiWebhookUrl, type Ivykis } from './pranesimai';
+import { RIBOS, Skaitiklis, type Riba, type Ribos } from './ribos';
 import type { SqliteSaugykla } from './sqlite';
 
 class ApiKlaida extends Error {
-  constructor(readonly kodas: number, pranesimas: string) {
+  constructor(readonly kodas: number, pranesimas: string, readonly lauktiSek?: number) {
     super(pranesimas);
   }
 }
@@ -22,6 +24,7 @@ export interface Nustatymai {
   saugykla: SqliteSaugykla;
   laikrodis?: () => Date;
   leistiVietiniusWebhook?: boolean;
+  ribos?: Partial<Ribos>;
 }
 
 interface Uzklausa {
@@ -184,14 +187,13 @@ export const MARSRUTAI: Marsrutas[] = [
         aprasymas: iv.tekstas(k, 'aprasymas'),
         nuotraukos: [],
       };
-      const foto = iv.tekstai(k, 'nuotraukos', 8, 2_000_000);
       sukurtiByla(n, u.dabar); // laukai ir visos nuotraukos patikrinami prieš ką nors įrašant
-      foto.forEach(Paslauga.tikrintiDataUrl);
+      const foto = iv.tekstai(k, 'nuotraukos', 8, 2_000_000).map(isvalytiNuotrauka);
       for (const dataUrl of foto) n.nuotraukos.push(await u.p.nuotrauka(dataUrl));
       const b = await u.p.sukurtiByla(n);
       const tiekejai = (await u.p.tiekejai()).filter((t) => matoLentoje(b, t));
       pranesti(u, tiekejai.map((t) => t.id), 'byla.sukurta', b.id);
-      return { byla: b, klientoRaktas: u.s.klientoRaktas(b.id) };
+      return { byla: b, klientoRaktas: u.s.klientoRaktas(b.id, u.dabar) };
     },
   },
   {
@@ -217,7 +219,7 @@ export const MARSRUTAI: Marsrutas[] = [
   },
   {
     metodas: 'POST', kelias: '/api/nuotraukos', prieiga: 'tiekejas',
-    daryti: async (u) => ({ id: await u.p.nuotrauka(iv.tekstas(u.kunas, 'dataUrl', 2_000_000)) }),
+    daryti: async (u) => ({ id: await u.p.nuotrauka(isvalytiNuotrauka(iv.tekstas(u.kunas, 'dataUrl', 2_000_000))) }),
   },
   {
     metodas: 'POST', kelias: '/api/bylos/{id}/samata', prieiga: 'tiekejas',
@@ -400,16 +402,33 @@ export function sukurtiServeri(nust: Nustatymai): Server {
   const s = nust.saugykla;
   const laikrodis = nust.laikrodis ?? (() => new Date());
   const p = new Paslauga(s, laikrodis);
+  const ribos = { ...RIBOS, ...nust.ribos };
+  const skaitiklis = new Skaitiklis();
 
   return createServer(async (req, res) => {
+    const ip = req.socket.remoteAddress ?? '?';
+    let suRaktu = false;
+    const tikrinti = (vardas: keyof Ribos, riba: Riba) => {
+      const sek = skaitiklis.lauktiSek(`${vardas} ${ip}`, riba, laikrodis().getTime());
+      if (sek) throw new ApiKlaida(429, `Per daug užklausų. Palaukite ${sek} s.`, sek);
+    };
+    const skaiciuoti = (vardas: keyof Ribos) => skaitiklis.prideti(`${vardas} ${ip}`, ribos[vardas], laikrodis().getTime());
     try {
+      tikrinti('visos', ribos.visos);
+      skaiciuoti('visos');
       if (!URL.canParse(req.url ?? '/', 'http://serveris')) throw nerasta();
       const url = new URL(req.url ?? '/', 'http://serveris');
       const rasta = SABLONAI.find((x) => x.m.metodas === req.method && x.r.test(url.pathname));
       if (!rasta) throw nerasta();
 
       const raktas = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
-      const kas = raktas ? s.kieno(raktas) : undefined;
+      suRaktu = raktas !== undefined;
+      if (suRaktu) tikrinti('nepavyke', ribos.nepavyke);
+      if (rasta.m.metodas === 'POST' && rasta.m.kelias === '/api/bylos') {
+        tikrinti('bylos', ribos.bylos);
+        skaiciuoti('bylos');
+      }
+      const kas = raktas ? s.kieno(raktas, laikrodis()) : undefined;
       const tiekejas = kas && 'tiekejasId' in kas ? await p.tiekejas(kas.tiekejasId) : undefined;
       const klientoByla = kas && 'bylaId' in kas ? kas.bylaId : undefined;
       const { prieiga } = rasta.m;
@@ -427,7 +446,11 @@ export function sukurtiServeri(nust: Nustatymai): Server {
       });
       atsakyti(res, 200, atsakas);
     } catch (e) {
-      if (e instanceof ApiKlaida) return atsakyti(res, e.kodas, { klaida: e.message });
+      if (e instanceof ApiKlaida) {
+        if (e.kodas === 401 && suRaktu) skaiciuoti('nepavyke');
+        if (e.lauktiSek) res.setHeader('Retry-After', String(e.lauktiSek));
+        return atsakyti(res, e.kodas, { klaida: e.message });
+      }
       if (e instanceof PasenesVaizdas) return atsakyti(res, 409, { klaida: e.message });
       if (e instanceof DalykineKlaida) return atsakyti(res, 422, { klaida: e.message });
       console.error(e);

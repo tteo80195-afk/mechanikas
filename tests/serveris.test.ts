@@ -6,9 +6,9 @@ import { SqliteSaugykla } from '../server/sqlite';
 import { uzpildytiDemo } from '../src/data/demo';
 import { ServerioPaslauga, type Atmintine } from '../src/data/serveris';
 import { PasenesVaizdas } from '../src/domain/pagalbines';
+import { FOTO } from './nuotraukos';
 import { DABAR, dalis, darbas } from './pagalba';
 
-const FOTO = 'data:image/png;base64,AAAA';
 const saugykla = new SqliteSaugykla();
 let api: Server, baze: string, tiekejoRaktas: string, daliuRaktas: string;
 

@@ -1,4 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { VersijosKonfliktas, type Saugykla } from '../src/data/saugykla';
 import type { Byla, Eilute, Nuotrauka, Tiekejas } from '../src/domain/tipai';
@@ -12,6 +14,21 @@ const be = <T>(o: Eil): T => Object.fromEntries(Object.entries(o).filter(([, v])
 
 export const santrauka = (raktas: string) => createHash('sha256').update(raktas).digest('hex');
 export const naujasRaktas = () => randomBytes(32).toString('base64url');
+
+/** Kiek dienų galioja naujas raktas, jei nenurodyta kitaip. */
+export const TIEKEJO_RAKTO_DIENOS = 365;
+export const BYLOS_RAKTO_DIENOS = 730;
+const poDienu = (nuo: Date, n: number) => new Date(nuo.getTime() + n * 864e5).toISOString();
+
+export interface RaktoIrasas {
+  /** Santraukos pradžia – raktui atpažinti; paties rakto atkurti iš jos negalima. */
+  id: string;
+  tipas: 'tiekejas' | 'byla';
+  kam: string;
+  sukurta?: string;
+  galiojaIki?: string;
+  atsauktas?: string;
+}
 
 export class SqliteSaugykla implements Saugykla {
   private db: DatabaseSync;
@@ -29,9 +46,31 @@ export class SqliteSaugykla implements Saugykla {
     if (!this.visi('PRAGMA table_info(zurnalas)').some((s) => s.name === 'mato_tiekejas')) {
       this.db.exec('ALTER TABLE zurnalas ADD COLUMN mato_tiekejas TEXT');
     }
-    if (!this.visi('PRAGMA table_info(nuomones)').some((s) => s.name === 'samata_id')) {
-      this.db.exec('ALTER TABLE nuomones ADD COLUMN samata_id TEXT');
+    this.pridetiStulpelius('nuomones', ['samata_id']);
+    this.pridetiStulpelius('api_raktai', ['galioja_iki', 'atsauktas']);
+    this.pridetiStulpelius('kliento_raktai', ['sukurta', 'galioja_iki', 'atsauktas']);
+  }
+
+  private pridetiStulpelius(lentele: string, stulpeliai: string[]): void {
+    const yra = new Set(this.visi(`PRAGMA table_info(${lentele})`).map((s) => s.name));
+    for (const s of stulpeliai) if (!yra.has(s)) this.db.exec(`ALTER TABLE ${lentele} ADD COLUMN ${s} TEXT`);
+  }
+
+  /** Nuosekli kopija veikiančiai bazei. Faile yra asmens duomenų, todėl jis skaitomas tik savininkui. */
+  kopija(kelias: string): void {
+    mkdirSync(dirname(kelias), { recursive: true, mode: 0o700 });
+    try {
+      writeFileSync(kelias, '', { flag: 'wx', mode: 0o600 });
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw new Error(`Failas „${kelias}“ jau yra – neperrašomas.`);
+      throw e;
     }
+    this.db.prepare('VACUUM INTO ?').run(kelias);
+    chmodSync(kelias, 0o600);
+    const k = new DatabaseSync(kelias, { readOnly: true });
+    const patikra = k.prepare('PRAGMA integrity_check').get() as Eil;
+    k.close();
+    if (patikra.integrity_check !== 'ok') throw new Error('Kopija sugadinta – bandykite dar kartą.');
   }
 
   uzdaryti(): void {
@@ -278,24 +317,49 @@ export class SqliteSaugykla implements Saugykla {
 
   /* ---------- Raktai, webhookai, pranešimai ---------- */
 
-  tiekejoRaktas(tiekejasId: string, dabar = new Date()): string {
+  tiekejoRaktas(tiekejasId: string, dabar = new Date(), dienos = TIEKEJO_RAKTO_DIENOS): string {
     const raktas = naujasRaktas();
-    this.iterpti('api_raktai', { santrauka: santrauka(raktas), tiekejas_id: tiekejasId, sukurta: dabar.toISOString() });
+    this.iterpti('api_raktai', {
+      santrauka: santrauka(raktas), tiekejas_id: tiekejasId, sukurta: dabar.toISOString(), galioja_iki: poDienu(dabar, dienos),
+    });
     return raktas;
   }
 
-  klientoRaktas(bylaId: string): string {
+  klientoRaktas(bylaId: string, dabar = new Date(), dienos = BYLOS_RAKTO_DIENOS): string {
     const raktas = naujasRaktas();
-    this.iterpti('kliento_raktai', { santrauka: santrauka(raktas), byla_id: bylaId });
+    this.iterpti('kliento_raktai', {
+      santrauka: santrauka(raktas), byla_id: bylaId, sukurta: dabar.toISOString(), galioja_iki: poDienu(dabar, dienos),
+    });
     return raktas;
   }
 
-  kieno(raktas: string): { tiekejasId: string } | { bylaId: string } | undefined {
+  kieno(raktas: string, dabar = new Date()): { tiekejasId: string } | { bylaId: string } | undefined {
     const s = santrauka(raktas);
-    const t = this.vienas('SELECT tiekejas_id FROM api_raktai WHERE santrauka=?', s);
+    const galioja = 'santrauka=? AND atsauktas IS NULL AND (galioja_iki IS NULL OR galioja_iki > ?)';
+    const t = this.vienas(`SELECT tiekejas_id FROM api_raktai WHERE ${galioja}`, s, dabar.toISOString());
     if (t) return { tiekejasId: t.tiekejas_id };
-    const k = this.vienas('SELECT byla_id FROM kliento_raktai WHERE santrauka=?', s);
+    const k = this.vienas(`SELECT byla_id FROM kliento_raktai WHERE ${galioja}`, s, dabar.toISOString());
     return k && { bylaId: k.byla_id };
+  }
+
+  raktai(): RaktoIrasas[] {
+    const is = (lentele: string, tipas: RaktoIrasas['tipas'], kam: string) =>
+      this.visi(`SELECT * FROM ${lentele} ORDER BY sukurta`).map((r) => be<RaktoIrasas>({
+        id: r.santrauka.slice(0, 12), tipas, kam: r[kam], sukurta: r.sukurta, galiojaIki: r.galioja_iki, atsauktas: r.atsauktas,
+      }));
+    return [...is('api_raktai', 'tiekejas', 'tiekejas_id'), ...is('kliento_raktai', 'byla', 'byla_id')];
+  }
+
+  atsauktiRakta(id: string, dabar = new Date()): boolean {
+    if (!/^[0-9a-f]{12}$/.test(id)) return false;
+    return ['api_raktai', 'kliento_raktai'].some((l) => Number(this.db
+      .prepare(`UPDATE ${l} SET atsauktas=? WHERE substr(santrauka,1,12)=? AND atsauktas IS NULL`)
+      .run(dabar.toISOString(), id).changes) > 0);
+  }
+
+  atsauktiBylosRaktus(bylaId: string, dabar = new Date()): number {
+    return Number(this.db.prepare('UPDATE kliento_raktai SET atsauktas=? WHERE byla_id=? AND atsauktas IS NULL')
+      .run(dabar.toISOString(), bylaId).changes);
   }
 
   irasytiWebhook(tiekejasId: string, url: string): string {

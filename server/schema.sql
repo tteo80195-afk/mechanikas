@@ -198,11 +198,16 @@ BEGIN SELECT RAISE(ABORT, 'Žurnalas netrinamas'); END;
 CREATE TABLE IF NOT EXISTS api_raktai (
   santrauka TEXT PRIMARY KEY,
   tiekejas_id TEXT NOT NULL REFERENCES tiekejai(id) ON DELETE CASCADE,
-  sukurta TEXT NOT NULL
+  sukurta TEXT NOT NULL,
+  galioja_iki TEXT,
+  atsauktas TEXT
 );
 CREATE TABLE IF NOT EXISTS kliento_raktai (
   santrauka TEXT PRIMARY KEY,
-  byla_id TEXT NOT NULL REFERENCES bylos(id) ON DELETE CASCADE
+  byla_id TEXT NOT NULL REFERENCES bylos(id) ON DELETE CASCADE,
+  sukurta TEXT,
+  galioja_iki TEXT,
+  atsauktas TEXT
 );
 CREATE TABLE IF NOT EXISTS webhookai (
   tiekejas_id TEXT PRIMARY KEY REFERENCES tiekejai(id) ON DELETE CASCADE,

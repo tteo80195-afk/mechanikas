@@ -6,9 +6,9 @@ import { MARSRUTAI, sukurtiServeri } from '../server/api';
 import { parasas, tikrintiWebhookUrl } from '../server/pranesimai';
 import { SqliteSaugykla } from '../server/sqlite';
 import { uzpildytiDemo } from '../src/data/demo';
+import { FOTO } from './nuotraukos';
 import { DABAR, dalis, darbas } from './pagalba';
 
-const FOTO = 'data:image/png;base64,AAAA';
 const saugykla = new SqliteSaugykla();
 let api: Server, gavejas: Server, baze: string, gavejoUrl: string;
 const gauta: { antrastes: Record<string, any>; kunas: string }[] = [];
@@ -21,7 +21,8 @@ beforeAll(async () => {
   await uzpildytiDemo(saugykla, DABAR);
   servisas = saugykla.tiekejoRaktas('demo-servisas');
   kitas = saugykla.tiekejoRaktas('demo-mobilus');
-  api = sukurtiServeri({ saugykla, laikrodis: () => DABAR, leistiVietiniusWebhook: true });
+  // Laikrodis stovi vietoje, todėl ribos čia atlaisvintos (jas tikrina saugumas.test.ts).
+  api = sukurtiServeri({ saugykla, laikrodis: () => DABAR, leistiVietiniusWebhook: true, ribos: { nepavyke: [1000, 1], bylos: [1000, 1] } });
   gavejas = createServer((req, res) => {
     let kunas = '';
     req.on('data', (d) => (kunas += d));

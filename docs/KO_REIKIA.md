@@ -35,11 +35,9 @@ Sąrašas – [PLANAS.md](../PLANAS.md#patikrinti-prieš-paleidžiant-teisiniai-
 ## Techniniai darbai prieš tikrus vartotojus (galiu padaryti, kai bus sprendimai)
 
 - Tikros paskyros. Serverio režimas sąsajoje veikia su raktais; raktai laikomi naršyklės `localStorage`.
-- Užklausų dažnio ribojimas: `POST /api/bylos` dabar atviras visiems.
-- Raktų atšaukimas ir galiojimas; HTTPS per tarpinį serverį.
+- HTTPS per tarpinį serverį. Dažnio ribos atmintyje (vienas procesas); keliems serveriams reikės bendros saugyklos.
 - Webhook pakartojimai ir apsauga nuo DNS perrišimo (riboti serverio išeinantį tinklą).
-- Atsarginės duomenų bazės kopijos; perėjimas prie PostgreSQL, jei reikės.
-- Nuotraukų EXIF: naršyklė jas perkoduoja ir metaduomenis pašalina, o per API įkeltas serveris priima kaip yra.
+- Automatinės, šifruotos kopijos į kitą vietą (rankinė `kopija` komanda jau yra); perėjimas prie PostgreSQL, jei reikės.
 - Komentarų moderavimas: dabartinis žodžių filtras tik pirmas barjeras.
 
 ## Sąžiningumo taisyklės: jūsų sprendimai (iš nepriklausomos peržiūros)
@@ -52,4 +50,6 @@ Sąrašas – [PLANAS.md](../PLANAS.md#patikrinti-prieš-paleidžiant-teisiniai-
 4. **Kliento paprašytą sumą galima keisti bet kada ir daug kartų**, o servisas po savo atsakymo į tai atsakyti nebegali. Siūlymas: įrašyti vieną kartą ir leisti atskirą atsakymą.
 5. **Servisas gali pats sau susikurti darbų istoriją**, apsimetęs klientu. Kol klientas nepatikrinamas (pvz., SMS kodu), viešų faktų skelbti realiems servisams negalima.
 6. **Antrą nuomonę gali rašyti ir konkurentas, pateikęs sąmatą tai pačiai bylai.** Reikia nuspręsti, ar tai leisti.
+7. **Raktų galiojimo terminai** – dabar tiekėjo raktas galioja 365 d., bylos raktas 730 d. (garantija gali būti ilgesnė). Nuspręskite, ar tiek tinka ir kaip klientas gautų naują raktą (dabar išduoda tik administratorius komanda).
+8. **Užklausų ribos** (600/min, 20 blogų raktų/min, 30 naujų bylų/val. vienam IP) parinktos bandymams. Už tarpininko ar bendro tinklo visi turės tą patį IP – prieš viešą paleidimą reikia nurodyti patikimą tarpininką.
 

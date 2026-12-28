@@ -62,6 +62,22 @@ npm run serveris
 Kitame terminale paleiskite `npm run dev`, atidarykite **Klientas → „Vietinis serveris (bandymams)“**,
 paspauskite „Jungtis“ ir įklijuokite tiekėjo raktą. Kliento raktas atsiranda pats sukūrus bylą.
 Sąsaja API pasiekia per tą patį adresą (`/api`, Vite tarpininkas), o raktai keliauja tik `Authorization` antraštėje.
+Raktų galiojimas ir atšaukimas, atsarginė kopija (kopijoje yra asmens duomenų):
+
+```bash
+npm run serveris -- raktai
+```
+
+```bash
+npm run serveris -- atsaukti-rakta RAKTO_ID
+```
+
+```bash
+npm run serveris -- kopija
+```
+
+Atkūrimas: sustabdykite serverį ir nurodykite kopiją, pvz. `MECHANIKAS_DB=kopijos/FAILAS.db npm run serveris`.
+
 Serveris klauso tik `127.0.0.1`; viešai jo nestatykite, kol neatlikta tai, kas surašyta [docs/KO_REIKIA.md](docs/KO_REIKIA.md).
 
 API ir webhook aprašas – [docs/INTEGRACIJOS.md](docs/INTEGRACIJOS.md).
