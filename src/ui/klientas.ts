@@ -10,8 +10,7 @@ import type { Byla, Pakeitimas, Samata, Specializacija, Tiekejas } from '../doma
 import { bylosIvykiai, ics } from '../integrations/ics';
 import {
   atsisiusti, busena, DALIES_TIPAS, data, eiluciuSarasas, faktaiTrumpai, forma, garantijaZodziais, kreipinioEiga, laikas, nuotraukos, SENOS_DALYS, SPEC,
-  sumuJuosta, tekstas, tiekejoVardas, zurnalas, type Ctx, type Vaizdas,
-} from './bendri';
+  sumuJuosta, tekstas, tiekejoVardas, zurnalas, type Ctx, type Vaizdas, laisvas } from './bendri';
 import { fotoLaukas, fotoVietos, irasytiNuotraukas } from './formos';
 import { manoKorta } from './mano';
 import { html, type Html } from './html';
@@ -109,7 +108,7 @@ export async function naujas(ctx: Ctx): Promise<Vaizdas> {
         };
         sukurtiByla({ ...n, nuotraukos: fotoVietos(f, 'foto') }, new Date()); // patikra prieš įrašant nuotraukas
         const b = await ctx.p.sukurtiByla({ ...n, nuotraukos: await irasytiNuotraukas(ctx.p, f, 'foto') });
-        ctx.eiti(`#/klientas/byla/${b.id}`);
+        ctx.eiti(`#/klientas/byla/${b.id}`, true);
       });
     },
   };
@@ -119,7 +118,7 @@ function pakeitimoKorta(p: Pakeitimas, pradineCt: number): Html {
   const v = vertintiPakeitima(p.ankstesnesEilutes, p.eilutes, p.ankstesnePabaigosData, p.pabaigosData);
   return html`<section class="korta svarbu" id="pakeitimas">
     <h2>Reikia jūsų patvirtinimo</h2>
-    <p>${p.priezastis}</p>
+    <p>${laisvas(p.priezastis)}</p>
     ${p.nuotraukos.length ? nuotraukos(p.nuotraukos, 'Pakeitimo nuotrauka') : ''}
     <ul class="priezastys">${v.priezastys.map((x) => html`<li>${x}</li>`)}</ul>
     <dl class="skirtumai">
@@ -177,7 +176,7 @@ async function samatosKorta(ctx: Ctx, b: Byla, s: Samata, t: Tiekejas): Promise<
   return html`<section class="korta samata">
     <div class="eile"><div>${tiekejoVardas(t)}</div></div>
     ${faktaiTrumpai(await ctx.p.faktai(t.id))}
-    <h3>Diagnozė</h3><p>${s.diagnoze}</p>
+    <h3>Diagnozė</h3><p>${laisvas(s.diagnoze)}</p>
     ${eiluciuSarasas(s.eilutes)}
     <p class="pastaba">Galioja iki ${s.galiojaIki} · žada baigti iki ${s.pabaigosData}</p>
     <p class="pastaba">Žadama garantija: ${garantijaZodziais(s.garantija)}.</p>
@@ -256,7 +255,7 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
       ${laukia && pakeitimoKorta(laukia, b.patvirtinimas!.sumaCt)}
       ${sumuJuosta(b)}
 
-      <section class="korta"><h2>Gedimas</h2><p>${b.aprasymas}</p>${b.nuotraukos.length ? nuotraukos(b.nuotraukos, 'Gedimo nuotrauka') : ''}</section>
+      <section class="korta"><h2>Gedimas</h2><p>${laisvas(b.aprasymas)}</p>${b.nuotraukos.length ? nuotraukos(b.nuotraukos, 'Gedimo nuotrauka') : ''}</section>
 
       ${b.busena === 'atvira' && html`<h2 id="samatos" tabindex="-1">Sąmatos</h2>
         ${aktyvios.length > 1 && samatuPalyginimas(aktyvios, tiekejai)}
@@ -267,7 +266,7 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
         ${b.nuomones.length ? b.nuomones.map((n) => {
           const apie = b.samatos.find((s) => s.id === n.samataId);
           return html`<div class="nuomone">${tiekejoVardas(tiekejai.get(n.tiekejasId)!)}
-            ${apie && html`<small>Dėl ${tiekejai.get(apie.tiekejasId)?.pavadinimas} sąmatos</small>`}<p>${n.tekstas}</p></div>`;
+            ${apie && html`<small>Dėl ${tiekejai.get(apie.tiekejasId)?.pavadinimas} sąmatos</small>`}<p>${laisvas(n.tekstas)}</p></div>`;
         })
           : html`<p class="pastaba">Paprašyta, atsakymų dar nėra.</p>`}</section>`}
 
@@ -296,7 +295,7 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
           <dt>Darbui</dt><dd>${u.garantija.darbuiMen ? `${u.garantija.darbuiMen} mėn.` : 'nesuteikta'}</dd>
           ${u.garantija.kmRiba ? html`<dt>Ridos riba</dt><dd>${u.garantija.kmRiba} km</dd>` : ''}
         </dl>
-        <p>${u.garantija.salygos}</p>
+        <p>${laisvas(u.garantija.salygos)}</p>
         ${trumpesneUzZadeta(b).length > 0 && html`<p class="palyginimas blogai">Trumpesnė, nei žadėta sąmatoje – ${trumpesneUzZadeta(b).join('; ')}.</p>`}
         ${b.patvirtinimas!.noriSenuDaliu && html`<p class="${i.senosDalys === 'negrazintos' ? 'palyginimas blogai' : ''}">Prašėte senų dalių. Servisas nurodė: ${
           i.senosDalys ? SENOS_DALYS[i.senosDalys].toLowerCase() : '—'}.</p>`}
@@ -312,9 +311,9 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
       </section>
 
       <section class="korta"><h2>Komentaras</h2>
-        ${b.atsiliepimas?.tekstas ? html`<p>${b.atsiliepimas.tekstas}</p>`
+        ${b.atsiliepimas?.tekstas ? html`<p>${laisvas(b.atsiliepimas.tekstas)}</p>`
           : html`<form id="komentaras"><label>Faktai apie šį darbą<textarea name="tekstas" rows="3"></textarea></label><button class="mygtukas pilnas antrinis">Paskelbti</button></form>`}
-        ${b.atsiliepimas?.atsakymas && html`<blockquote><small>Tiekėjo atsakymas</small>${b.atsiliepimas.atsakymas.tekstas}</blockquote>`}
+        ${b.atsiliepimas?.atsakymas && html`<blockquote><small>Tiekėjo atsakymas</small>${laisvas(b.atsiliepimas.atsakymas.tekstas)}</blockquote>`}
       </section>`}
 
       ${istorija.length > 0 && html`<section class="korta"><h2>Automobilio istorija</h2><ul class="eilutes">${istorija.map((x) => html`<li>
@@ -414,7 +413,7 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
         const budas = await ctx.p.istrintiDuomenis(b.id);
         // Perėjimas išvalo pranešimus, todėl rodoma jau kitame vaizde.
         addEventListener('hashchange', () => ctx.pranesti(budas === 'istrinti' ? 'Byla ištrinta.' : 'Asmens duomenys ištrinti.'), { once: true });
-        ctx.eiti('#/klientas');
+        ctx.eiti('#/klientas', true);
       });
       el.querySelector('#kalendorius')?.addEventListener('click', () =>
         atsisiusti(`mechanikas-${b.automobilis.valstybinisNr}.ics`, ics([b], new Date()), 'text/calendar'));

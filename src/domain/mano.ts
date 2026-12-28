@@ -249,7 +249,7 @@ export function zinuteServisui(b: ManoByla, x: ManoIrasas): string | undefined {
   const apie = `Dėl ${b.automobilis}`;
   if (x.tipas === 'samata') {
     return [
-      `Sveiki. ${apie}: kad neliktų nesusipratimų, užrašau, ką sutarėme – ${b.darbas}`,
+      `Sveiki. ${apie}: kad neliktų nesusipratimų, užrašau, ką sutarėme – ${b.darbas}${/[.!?…]$/.test(b.darbas) ? '' : '.'}`,
       x.sumaCt !== undefined && `Suma ${eurai(x.sumaCt)}.`,
       x.terminas && `Baigti iki ${x.terminas}.`,
       'Jei kas keistųsi ar brangtų, prašau pirma parašyti – be mano sutikimo papildomų darbų nedarykite.',

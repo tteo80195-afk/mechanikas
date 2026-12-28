@@ -8,8 +8,7 @@ import { saskaituCsv } from '../integrations/csv';
 import { ics } from '../integrations/ics';
 import {
   atsisiusti, busena, DALIES_TIPAS, data, eiluciuSarasas, faktaiTrumpai, forma, garantijaZodziais, kreipinioEiga, laikas, nuotraukos, SENOS_DALYS, SPEC,
-  sumuJuosta, tekstas, tiekejoVardas, VAIDMUO, type Ctx, type Vaizdas,
-} from './bendri';
+  sumuJuosta, tekstas, tiekejoVardas, VAIDMUO, type Ctx, type Vaizdas, laisvas } from './bendri';
 import { eiluciuRedaktorius, fotoLaukas, fotoVietos, irasytiNuotraukas, skaitytiEilutes, susietiRedaktoriu } from './formos';
 import { html, type Html } from './html';
 
@@ -87,12 +86,12 @@ export async function lentosByla(ctx: Ctx, id: string): Promise<Vaizdas> {
     ...pagrindas,
     turinys: html`${parinkiklis(visi, t)}
       <section class="korta"><small>${SPEC[b.specializacija]} · ${b.miestas}</small>
-        <p>${b.aprasymas}</p>${b.nuotraukos.length ? nuotraukos(b.nuotraukos, 'Gedimo nuotrauka') : ''}</section>
+        <p>${laisvas(b.aprasymas)}</p>${b.nuotraukos.length ? nuotraukos(b.nuotraukos, 'Gedimo nuotrauka') : ''}</section>
 
       ${galiNuomone && html`<section class="korta svarbu"><h2>Klientas prašo antros nuomonės</h2>
-        ${b.antraNuomone!.rodytiSamata && pirma ? html`<h3>Kito tiekėjo diagnozė</h3><p>${pirma.diagnoze}</p>${eiluciuSarasas(pirma.eilutes)}`
+        ${b.antraNuomone!.rodytiSamata && pirma ? html`<h3>Kito tiekėjo diagnozė</h3><p>${laisvas(pirma.diagnoze)}</p>${eiluciuSarasas(pirma.eilutes)}`
           : html`<p class="pastaba">Klientas pirmos sąmatos nerodo.</p>`}
-        ${manoNuomone ? html`<blockquote><small>Jūsų pateikta nuomonė</small>${manoNuomone.tekstas}</blockquote>`
+        ${manoNuomone ? html`<blockquote><small>Jūsų pateikta nuomonė</small>${laisvas(manoNuomone.tekstas)}</blockquote>`
           : html`<form id="nuomone"><label>Jūsų nuomonė (faktai, ką siūlytumėte patikrinti)<textarea name="tekstas" rows="4"></textarea></label>
           <button class="mygtukas pilnas">Pateikti nuomonę</button></form>`}</section>`}
 
@@ -290,8 +289,8 @@ export async function servisoByla(ctx: Ctx, id: string): Promise<Vaizdas> {
 
       ${u && html`<section class="korta"><h2>Klientui</h2>
         <p>Užbaigta ${data(u.laikas)}${u.klientoNurodytaSumaCt !== undefined ? ` · klientas nurodė sumą ${eurai(u.klientoNurodytaSumaCt)}` : ''}</p>
-        ${b.atsiliepimas?.tekstas && html`<blockquote><small>Kliento komentaras</small>${b.atsiliepimas.tekstas}</blockquote>`}
-        ${b.atsiliepimas?.atsakymas ? html`<blockquote><small>Jūsų atsakymas</small>${b.atsiliepimas.atsakymas.tekstas}</blockquote>`
+        ${b.atsiliepimas?.tekstas && html`<blockquote><small>Kliento komentaras</small>${laisvas(b.atsiliepimas.tekstas)}</blockquote>`}
+        ${b.atsiliepimas?.atsakymas ? html`<blockquote><small>Jūsų atsakymas</small>${laisvas(b.atsiliepimas.atsakymas.tekstas)}</blockquote>`
           : html`<form id="atsakymas"><label>Jūsų atsakymas (viešas)<textarea name="tekstas" rows="3"></textarea></label>
             <button class="mygtukas pilnas antrinis">Atsakyti</button></form>`}</section>`}
 
@@ -412,7 +411,7 @@ export async function profilis(ctx: Ctx, id: string): Promise<Vaizdas> {
       </dl><p class="pastaba">Jokių balų ir mokamų vietų.</p></section>
       ${komentarai.map((k) => html`<section class="korta">
         <small>${data(k.uzbaigta)} · ${SPEC[k.specializacija]}</small>
-        ${k.tekstas && html`<p>${k.tekstas}</p>`}
+        ${k.tekstas && html`<p>${laisvas(k.tekstas)}</p>`}
         ${k.atsakymas && html`<blockquote><small>Tiekėjo atsakymas</small>${k.atsakymas}</blockquote>`}
       </section>`)}`,
   };

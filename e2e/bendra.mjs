@@ -24,7 +24,7 @@ export async function paleisti(port, nustatymai = {}) {
   };
   return {
     baze, klaidos, kontekstas, naujasLangas,
-    kitaNarsykle: () => narsykle.newContext(telefonas),
+    kitaNarsykle: (kiti = {}) => narsykle.newContext({ ...telefonas, ...kiti }),
     async baigti() {
       await narsykle.close();
       await serveris.close();

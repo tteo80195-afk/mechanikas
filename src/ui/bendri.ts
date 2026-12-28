@@ -5,7 +5,7 @@ import type { ServerioPaslauga } from '../data/serveris';
 import { arPatikrinta } from '../domain/atranka';
 import { arGalioja, atviraGarantija, galiojanti, laukiaKliento } from '../domain/byla';
 import type { Faktai } from '../domain/faktai';
-import { DalykineKlaida, PasenesVaizdas, vietineData } from '../domain/pagalbines';
+import { DalykineKlaida, PasenesVaizdas, vietineData, reikia } from '../domain/pagalbines';
 import { eilutesSuma, eurai, skaicius, skirtumoTekstas, suma } from '../domain/pinigai';
 import type { Byla, DaliesTipas, Eilute, GarantinisKreipinys, ZadamaGarantija, Specializacija, Tiekejas, Vaidmuo } from '../domain/tipai';
 import { html, type Html } from './html';
@@ -18,7 +18,8 @@ export interface Ctx {
   serveris?: ServerioPaslauga;
   /** Yra tik naršyklės režime: visų duomenų kopija ir atkūrimas. */
   kopijos: Atkuriama;
-  eiti(hash: string): void;
+  /** pakeisti – be įrašo istorijoje, kad „atgal“ negrąžintų į išsiųstą formą ar ištrintą bylą. */
+  eiti(hash: string, pakeisti?: boolean): void;
   /** svarus – nepalikti formose įvestų duomenų (pvz., pakeitus tiekėją). */
   perpiesti(svarus?: boolean): Promise<void>;
   pranesti(tekstas: string): void;
@@ -69,10 +70,10 @@ export function kreipinioEiga(g: GarantinisKreipinys): Html {
   return html`<div class="kreipinys">
     <div class="eile"><strong>Kreipinys ${data(g.sukurta)}</strong><span class="zyma ${g.uzdarytas ? 'uzbaigta' : 'demesys'}">${
       g.uzdarytas ? 'Uždarytas' : paskutine?.kas === 'tiekejas' ? 'Servisas atsakė' : 'Laukia serviso atsakymo'}</span></div>
-    <p>${g.aprasymas}</p>
+    <p>${laisvas(g.aprasymas)}</p>
     ${g.rida !== undefined && html`<p class="pastaba">Rida: ${g.rida} km</p>`}
     ${g.nuotraukos.length ? nuotraukos(g.nuotraukos, 'Garantinio kreipinio nuotrauka') : ''}
-    ${g.zinutes.map((z) => html`<blockquote><small>${z.kas === 'tiekejas' ? `Servisas · ${SPRENDIMAS[z.sprendimas!]}` : 'Klientas'} · ${laikas(z.laikas)}</small>${z.tekstas}</blockquote>`)}
+    ${g.zinutes.map((z) => html`<blockquote><small>${z.kas === 'tiekejas' ? `Servisas · ${SPRENDIMAS[z.sprendimas!]}` : 'Klientas'} · ${laikas(z.laikas)}</small>${laisvas(z.tekstas)}</blockquote>`)}
   </div>`;
 }
 
@@ -178,6 +179,7 @@ export function atsisiusti(vardas: string, turinys: string, tipas: string): void
 /** Vykdo veiksmą, užrakina mygtuką, parodo klaidą šalia formos. */
 export async function vykdyti(ctx: Ctx, el: HTMLElement, veiksmas: () => Promise<void>): Promise<void> {
   const mygtukai = el.querySelectorAll('button');
+  const adresas = location.hash;
   const klaida = el.querySelector<HTMLElement>(':scope > .klaida') ?? el.appendChild(document.createElement('p'));
   klaida.className = 'klaida';
   klaida.setAttribute('role', 'alert');
@@ -202,7 +204,8 @@ export async function vykdyti(ctx: Ctx, el: HTMLElement, veiksmas: () => Promise
     el.addEventListener('change', isvalyti, { once: true });
   } finally {
     delete el.dataset.issiusta;
-    mygtukai.forEach((m) => (m.disabled = false));
+    // Išsaugojus atidaromas kitas vaizdas; kol jis piešiamas, senas mygtukas lieka neaktyvus, kad nebūtų dublikato.
+    if (location.hash === adresas) mygtukai.forEach((m) => (m.disabled = false));
   }
 }
 
@@ -216,8 +219,16 @@ export function forma(
       const mygtukas = (ev.submitter as HTMLButtonElement | null)?.value ?? '';
       const d = new FormData(f);
       f.dataset.issiusta = '1';
-      void vykdyti(ctx, f, () => veiksmas(d, f, mygtukas));
+      void vykdyti(ctx, f, () => {
+        // Pusiau įvesta data naršyklei yra tuščia – tyliai įrašytume „dabar“.
+        reikia(!Array.from(f.querySelectorAll('input')).some((i) => i.validity.badInput),
+          'Vienas laukas užpildytas ne iki galo: užbaikite jį arba palikite tuščią.');
+        return veiksmas(d, f, mygtukas);
+      });
     }));
 }
+
+/** Vartotojo tekstas su jo paties eilučių lūžiais (ir spausdinant). */
+export const laisvas = (t: string | undefined) => html`<span class="laisvas">${t}</span>`;
 
 export const tekstas = (d: FormData, k: string) => String(d.get(k) ?? '').trim();

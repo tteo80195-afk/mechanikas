@@ -1,8 +1,7 @@
 import { galiojanti, trumpesneUzZadeta } from '../domain/byla';
 import { eurai, skirtumoTekstas, suma } from '../domain/pinigai';
 import {
-  data, eiluciuSarasas, garantijaZodziais, kreipinioEiga, laikas, nuotraukos, SENOS_DALYS, SPEC, spausdinti, sumuJuosta, VAIDMUO, zurnalas, type Ctx, type Vaizdas,
-} from './bendri';
+  data, eiluciuSarasas, garantijaZodziais, kreipinioEiga, laikas, nuotraukos, SENOS_DALYS, SPEC, spausdinti, sumuJuosta, VAIDMUO, zurnalas, type Ctx, type Vaizdas, laisvas } from './bendri';
 import { html } from './html';
 
 /** Viskas apie bylą viename spausdinamame puslapyje. */
@@ -39,10 +38,10 @@ export async function suvestine(ctx: Ctx, id: string, kaipTiekejas = false): Pro
         ${b.automobilis.vin && html`<dt>VIN</dt><dd>${b.automobilis.vin}</dd>`}
       </dl>
       <h2>Gedimas (${SPEC[b.specializacija]}, ${laikas(b.sukurta)})</h2>
-      <p>${b.aprasymas}</p>${nuotraukos(b.nuotraukos, 'Gedimo nuotrauka')}
+      <p>${laisvas(b.aprasymas)}</p>${nuotraukos(b.nuotraukos, 'Gedimo nuotrauka')}
       ${sumuJuosta(b)}
       ${pv && html`<h2>Pradinė patvirtinta sąmata</h2>
-        <p>${b.samatos.find((s) => s.id === pv.samataId)?.diagnoze}</p>
+        <p>${laisvas(b.samatos.find((s) => s.id === pv.samataId)?.diagnoze)}</p>
         ${eiluciuSarasas(pv.eilutes)}
         <p>Klientas patvirtino ${laikas(pv.laikas)}: ${eurai(pv.sumaCt)}, baigti iki ${pv.pabaigosData}.</p>
         ${pv.garantija && html`<p>Sąmatoje žadėta garantija: ${garantijaZodziais(pv.garantija)}.</p>`}
@@ -50,7 +49,7 @@ export async function suvestine(ctx: Ctx, id: string, kaipTiekejas = false): Pro
       ${b.pakeitimai.length > 0 && html`<h2>Pakeitimai</h2>${b.pakeitimai.map((p, n) => html`
         <h3>${n + 1}. ${laikas(p.sukurta)} — ${skirtumoTekstas(p.naujaSumaCt - p.ankstesneSumaCt)}
           (${{ laukia: 'laukia atsakymo', patvirtinta: 'patvirtinta', atmesta: 'atmesta', automatinis: p.naujaSumaCt < p.ankstesneSumaCt ? 'atpiginimas' : 'paankstinta data' }[p.busena]}${p.atsakyta ? ` ${laikas(p.atsakyta)}` : ''})</h3>
-        <p>${p.priezastis}</p>${p.nuotraukos.length ? nuotraukos(p.nuotraukos, 'Pakeitimo nuotrauka') : ''}${eiluciuSarasas(p.eilutes)}`)}`}
+        <p>${laisvas(p.priezastis)}</p>${p.nuotraukos.length ? nuotraukos(p.nuotraukos, 'Pakeitimo nuotrauka') : ''}${eiluciuSarasas(p.eilutes)}`)}`}
       ${g && html`<h2>Įrodymai</h2>
         <h3>Prieš</h3>${nuotraukos(i.pries, 'Nuotrauka prieš remontą')}<h3>Po</h3>${nuotraukos(i.po, 'Nuotrauka po remonto')}
         <dl class="skirtumai"><dt>Rida</dt><dd>${i.rida ?? '—'} km</dd>
@@ -66,7 +65,7 @@ export async function suvestine(ctx: Ctx, id: string, kaipTiekejas = false): Pro
         html`<li>${data(s.sukurta)} ${vardas(s.tiekejasId)}: ${eurai(suma(s.eilutes))} (${s.busena}) — ${s.diagnoze}</li>`)}</ul>`}
       ${nuomones.length > 0 && html`<h2>Antros nuomonės</h2>${nuomones.map((n) => {
         const apie = b.samatos.find((s) => s.id === n.samataId);
-        return html`<p><b>${vardas(n.tiekejasId)}</b>${apie ? ` (dėl ${vardas(apie.tiekejasId)} sąmatos)` : ''}: ${n.tekstas}</p>`;
+        return html`<p><b>${vardas(n.tiekejasId)}</b>${apie ? ` (dėl ${vardas(apie.tiekejasId)} sąmatos)` : ''}: ${laisvas(n.tekstas)}</p>`;
       })}`}
       ${b.atsiliepimas && html`<h2>Komentaras ir atsakymas</h2><p><b>Klientas:</b> ${b.atsiliepimas.tekstas || '—'}</p><p><b>Tiekėjas:</b> ${b.atsiliepimas.atsakymas?.tekstas ?? '—'}</p>`}
       ${!kaipTiekejas && html`<h2>Žurnalas</h2>${zurnalas(b)}`}

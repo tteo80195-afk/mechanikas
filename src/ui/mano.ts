@@ -7,9 +7,9 @@ import {
   galiojantys, irasasPagalTipa, manoBusena, manoNuotraukos, manoSumos, pridetiIrasa, sukurtiManoByla, zinuteServisui,
   type Atsakymas, type Budas, type Kuras, type ManoByla, type ManoIrasas, type NaujasIrasas, type SenosDalysMan,
 } from '../domain/mano';
-import { DalykineKlaida, vietineData } from '../domain/pagalbines';
+import { DalykineKlaida } from '../domain/pagalbines';
 import { eurai, skaitytiX100, skirtumoTekstas } from '../domain/pinigai';
-import { atsisiusti, data, forma, laikas, nuotraukos, spausdinti, type Ctx, type Vaizdas } from './bendri';
+import { atsisiusti, forma, laikas, nuotraukos, spausdinti, type Ctx, type Vaizdas, laisvas } from './bendri';
 import { fotoLaukas, fotoVietos, irasytiNuotraukas } from './formos';
 import { html, type Html } from './html';
 
@@ -22,6 +22,8 @@ const TIPAS = {
   samata: 'Sutarta', perdavimas: 'Automobilis perduotas', skambutis: 'Serviso siūlymas', pastaba: 'Pastaba',
   saskaita: 'Sąskaita', atsiemimas: 'Automobilis atsiimtas',
 };
+/** Vairuotojo įrašai rodomi jo telefono laiku – ir užsienyje. */
+const telefonoData = (t: Date) => t.toLocaleDateString('en-CA');
 const LAUKAI = { servisas: 'Servisas', servisoTel: 'Telefonas', automobilis: 'Automobilis', darbas: 'Darbas', noriuSenuDaliu: 'Senos dalys' };
 const BUSENA = { ruosiamasi: 'Dar neperduotas', servise: 'Servise', atsiimta: 'Atsiimtas' };
 
@@ -31,7 +33,7 @@ export function manoKorta(b: ManoByla): Html {
   const s = manoSumos(b);
   return html`<a class="korta" href="#/mano/byla/${b.id}">
     <div class="eile"><strong>${b.automobilis}</strong>${busenosZyma(b)}</div>
-    <small>${b.servisas} · ${data(b.sukurta)} · jūsų įrašai</small>
+    <small>${b.servisas} · ${telefonoData(new Date(b.sukurta))} · jūsų įrašai</small>
     <p class="trumpai">${b.darbas}</p>
     ${(s.galutineCt ?? s.sutartaCt) !== undefined && html`<span class="suma">${eurai(s.galutineCt ?? s.sutartaCt!)}</span>`}
   </a>`;
@@ -114,7 +116,7 @@ export async function manoNauja(ctx: Ctx): Promise<Vaizdas> {
         const b = await ctx.mano.sukurti(n, sutartis && { ...sutartis, nuotraukos: await irasytiNuotraukas(ctx.mano, f, 'samatos-foto') });
         // Įrodymai neturi dingti naršyklei valantis vietą.
         void navigator.storage?.persist?.().catch(() => {});
-        ctx.eiti(`#/mano/byla/${b.id}`);
+        ctx.eiti(`#/mano/byla/${b.id}`, true);
       });
     },
   };
@@ -125,7 +127,7 @@ export async function manoNauja(ctx: Ctx): Promise<Vaizdas> {
 function sumuKorta(b: ManoByla): Html {
   const s = manoSumos(b);
   const terminas = irasasPagalTipa(b, 'samata')?.terminas;
-  const veluoja = terminas && manoBusena(b) !== 'atsiimta' && terminas < vietineData(new Date());
+  const veluoja = terminas && manoBusena(b) !== 'atsiimta' && terminas < telefonoData(new Date());
   return html`<section class="korta"><h2>Sumos pagal jūsų įrašus</h2>
     <dl class="skirtumai">
       <dt>Sutarta iš pradžių</dt><dd>${s.pradineCt === undefined ? 'neįrašyta' : eurai(s.pradineCt)}</dd>
@@ -151,7 +153,7 @@ function irasoTurinys(x: ManoIrasas): Html {
       : x.tipas === 'skambutis' && html`<span class="zyma ${x.atsakymas === 'neatsakiau' ? 'demesys' : ''}">${ATSAKYMAS[x.atsakymas]}</span>`}</div>
     <small>${laikas(x.ivyko)}${Math.abs(Date.parse(x.irasyta) - Date.parse(x.ivyko)) > 60_000 ? ` (įrašyta ${laikas(x.irasyta)})` : ''} · vairuotojo įrašas</small>
     <div class="${x.atsaukta ? 'atsaukta' : ''}">
-      ${x.tipas === 'skambutis' && html`<p>${x.prase}</p>`}
+      ${x.tipas === 'skambutis' && html`<p>${laisvas(x.prase)}</p>`}
       <dl class="skirtumai">
         ${x.tipas === 'samata' && html`${eil('Suma', x.sumaCt === undefined ? undefined : eurai(x.sumaCt))}${eil('Baigti iki', x.terminas)}${eil('Kaip pasakė', BUDAS[x.budas])}`}
         ${x.tipas === 'perdavimas' && html`${eil('Rida', x.rida === undefined ? undefined : `${x.rida} km`)}${eil('Kuras', x.kuras && KURAS_T[x.kuras])}`}
@@ -160,7 +162,7 @@ function irasoTurinys(x: ManoIrasas): Html {
         ${x.tipas === 'atsiemimas' && html`${eil('Rida', x.rida === undefined ? undefined : `${x.rida} km`)}${eil('Senos dalys', SENOS[x.senosDalys])}`}
         ${eil('Suma ar terminas įrašyti vėliau', x.papildyta && laikas(x.papildyta))}
       </dl>
-      ${x.pastaba && html`<p>${x.pastaba}</p>`}
+      ${x.pastaba && html`<p>${laisvas(x.pastaba)}</p>`}
       ${x.nuotraukos.length ? nuotraukos(x.nuotraukos, `${TIPAS[x.tipas]}: nuotrauka`) : ''}
     </div>`;
 }
@@ -295,7 +297,7 @@ export async function manoBylaVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
     turinys: html`
       <p class="savi">${ZYMA}. Tik šiame telefone.</p>
       <div class="eile">${busenosZyma(b)}<small>${b.servisas}${b.servisoTel && html` · <a href="tel:${b.servisoTel}">${b.servisoTel}</a>`}</small></div>
-      <p>${b.darbas}</p>
+      <p>${laisvas(b.darbas)}</p>
       ${b.noriuSenuDaliu && html`<p class="pastaba">Noriu atgauti senas dalis.</p>`}
       ${taisymuSarasas(b)}
       ${sumuKorta(b)}
@@ -354,7 +356,7 @@ export async function manoBylaVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
       forma(ctx, el, '#mano-istrinti', async (d) => {
         if (!d.get('supratau')) throw new DalykineKlaida('Pažymėkite, kad suprantate, jog atkurti nebus galima.');
         await ctx.mano.trinti(b.id);
-        ctx.eiti('#/mano');
+        ctx.eiti('#/mano', true);
       });
       el.querySelectorAll<HTMLButtonElement>('[data-kopijuoti]').forEach((m) => m.addEventListener('click', async () => {
         try {
@@ -391,7 +393,7 @@ export async function manoSuvestine(ctx: Ctx, id: string): Promise<Vaizdas> {
         <dt>Automobilis</dt><dd>${b.automobilis}</dd>
         <dt>Senos dalys</dt><dd>${b.noriuSenuDaliu ? 'norima atgauti' : 'neprašyta'}</dd>
       </dl>
-      <p>${b.darbas}</p>
+      <p>${laisvas(b.darbas)}</p>
       ${taisymuSarasas(b)}
       ${sumuKorta(b)}
       <h2>Įrašai eilės tvarka</h2>

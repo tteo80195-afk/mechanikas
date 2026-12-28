@@ -74,7 +74,10 @@ async function paleisti(): Promise<void> {
     mano,
     serveris: serveryje,
     kopijos: saugykla,
-    eiti: (h) => { location.hash = h; },
+    eiti: (h, pakeisti) => {
+      if (pakeisti) location.replace(new URL(h, location.href).href);
+      else location.hash = h;
+    },
     perpiesti: (svarus) => piesti(false, svarus),
     leistiKartoti: () => { siuntimas.laikas = -Infinity; },
     pranesti(t) {

@@ -92,6 +92,11 @@ describe('savarankiška byla: taisyklės', () => {
     expect(zinuteServisui(b, b.irasai[0]!)).toMatch(/120,00.*Baigti iki 2026-01-15.*Senas dalis noriu atgauti/);
     expect(zinuteServisui(b, b.irasai[1]!)).toMatch(/nesutinku su „keisti diskus“/);
   });
+
+  it('sakiniai žinutėje nesulimpa, kai aprašymas be taško', () => {
+    const b = sudeti({ ...nauja(), darbas: 'Cypia stabdžiai' }, samata);
+    expect(zinuteServisui(b, b.irasai[0]!)).toContain('Cypia stabdžiai. Suma');
+  });
 });
 
 describe('savarankiška byla: saugojimas', () => {

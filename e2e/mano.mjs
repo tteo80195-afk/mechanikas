@@ -1,7 +1,7 @@
 // Savarankiška vairuotojo byla: nuo pradžios ekrano iki suvestinės, be jokio serviso programoje.
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
-import { paleisti, padejejai, prieinamumas, atsakyti } from './bendra.mjs';
+import { irasuSkaicius, paleisti, padejejai, prieinamumas, atsakyti } from './bendra.mjs';
 
 const EKRANAI = new URL('./ekranai/', import.meta.url).pathname;
 await mkdir(EKRANAI, { recursive: true });
@@ -104,7 +104,15 @@ try {
   await tekstas('didesnė, nei sutarėte');
   assert.match(await page.locator('.palyginimas').innerText(), /30,00/);
 
-  // Atsiėmimas
+  // Atsiėmimas. Pusiau įvesta data netampa tyliai „dabar“.
+  await atskleisti('Atsiimu automobilį');
+  await forma('mano-atsiemimas').getByLabel('Negavau').check();
+  await forma('mano-atsiemimas').locator('[name=kada]').click({ position: { x: 20, y: 10 } });
+  await page.keyboard.type('12');
+  await forma('mano-atsiemimas').getByRole('button', { name: 'Įrašyti atsiėmimą' }).click();
+  await forma('mano-atsiemimas').locator('.klaida', { hasText: 'ne iki galo' }).waitFor();
+  await page.reload();
+  await tekstas('Sumos pagal jūsų įrašus');
   await atskleisti('Atsiimu automobilį');
   const af = forma('mano-atsiemimas');
   await af.getByLabel('Negavau').check();
@@ -213,6 +221,38 @@ try {
   await sena.getByText('servisas nepatvirtino').first().waitFor();
   await sena.goto(`${t.baze}#/servisas`);
   await sena.locator('main').getByText('Sena paskyra').first().waitFor();
+
+  // Antras bakstelėjimas, kol naujas vaizdas dar nenupieštas, nesukuria antros bylos; eilučių lūžiai lieka
+  const dvigubas = await t.naujasLangas(await t.kitaNarsykle());
+  await dvigubas.goto(`${t.baze}#/mano`);
+  await dvigubas.goto(`${t.baze}#/mano/nauja`);
+  await dvigubas.locator('[name=servisas]').fill('Garažas');
+  await dvigubas.locator('[name=automobilis]').fill('Testas');
+  await dvigubas.locator('[name=darbas]').fill('- tepalai\n- filtrai');
+  await dvigubas.evaluate(() => addEventListener('hashchange', () => document.querySelector('#mano-nauja button')?.click(), { once: true }));
+  await dvigubas.getByRole('button', { name: 'Išsaugoti' }).click();
+  await dvigubas.getByText('servisas nepatvirtino').first().waitFor();
+  await dvigubas.waitForTimeout(300);
+  assert.equal(await irasuSkaicius(dvigubas, 'manoBylos'), 1);
+  assert.match(await dvigubas.locator('main .laisvas').first().innerText(), /- tepalai\n- filtrai/);
+  // „Atgal“ negrąžina į jau išsiųstą formą
+  await dvigubas.goBack();
+  await dvigubas.waitForFunction(() => location.hash === '#/mano');
+
+  // Užsienyje terminas ir data skaičiuojami pagal telefono, o ne Vilniaus laiką
+  const londonas = await t.kitaNarsykle({ timezoneId: 'Europe/London' });
+  await londonas.clock.setFixedTime(new Date('2026-06-15T22:30:00Z'));
+  const uz = await t.naujasLangas(londonas);
+  await uz.goto(`${t.baze}#/mano/nauja`);
+  await uz.locator('[name=servisas]').fill('Garažas');
+  await uz.locator('[name=automobilis]').fill('Testas');
+  await uz.locator('[name=darbas]').fill('Tepalai');
+  await uz.locator('[name=terminas]').fill('2026-06-15');
+  await uz.getByRole('button', { name: 'Išsaugoti' }).click();
+  await uz.getByText('servisas nepatvirtino').first().waitFor();
+  assert.equal(await uz.getByText('Žadėtas terminas praėjo.').count(), 0);
+  await uz.goto(`${t.baze}#/mano`);
+  await uz.getByText('2026-06-15 · jūsų įrašai').waitFor();
 
   assert.deepEqual(t.klaidos, []);
   console.log('Gerai: savarankiška vairuotojo byla 360×640 ekrane.');
