@@ -1,0 +1,154 @@
+import type { Paslauga } from '../app/paslauga';
+import { arPatikrinta } from '../domain/atranka';
+import { galiojanti } from '../domain/byla';
+import type { Faktai } from '../domain/faktai';
+import { DalykineKlaida } from '../domain/pagalbines';
+import { eilutesSuma, eurai, skaicius, skirtumoTekstas, suma } from '../domain/pinigai';
+import type { Byla, DaliesTipas, Eilute, Specializacija, Tiekejas, Vaidmuo } from '../domain/tipai';
+import { html, type Html } from './html';
+
+export interface Ctx {
+  p: Paslauga;
+  eiti(hash: string): void;
+  perpiesti(): Promise<void>;
+  pranesti(tekstas: string): void;
+}
+
+export interface Vaizdas {
+  skirtukas: 'klientas' | 'lenta' | 'servisas';
+  antraste: string;
+  atgal?: string;
+  turinys: Html;
+  susieti?(el: HTMLElement): void;
+}
+
+export const SPEC: Record<Specializacija, string> = {
+  variklis: 'Variklis ir transmisija', vaziuokle: 'Važiuoklė', stabdziai: 'Stabdžiai', elektra: 'Elektra ir elektronika',
+  diagnostika: 'Diagnostika', evakuacija: 'Evakuacija / pagalba kelyje', padangos: 'Padangos ir ratai',
+  kebulas: 'Kėbulas', kita: 'Kita / nežinau',
+};
+export const VAIDMUO: Record<Vaidmuo, string> = {
+  autoservisas: 'Autoservisas', mobilus: 'Mobilus mechanikas', diagnostika: 'Diagnostikos specialistas',
+  pagalba: 'Techninė pagalba / evakuatorius', dalys: 'Dalių tiekėjas',
+};
+export const DALIES_TIPAS: Record<DaliesTipas, string> = {
+  originali: 'nauja originali', analogas: 'analogas', naudota: 'naudota',
+};
+export const SENOS_DALYS = { grazintos: 'Grąžintos klientui', negrazintos: 'Negrąžintos', netaikoma: 'Netaikoma (dalys nekeistos)' };
+
+export const data = (t: string) => t.slice(0, 10);
+export const laikas = (t: string) =>
+  new Date(t).toLocaleString('lt-LT', { dateStyle: 'short', timeStyle: 'short' });
+
+export function busena(b: Byla): Html {
+  if (b.pakeitimai.some((p) => p.busena === 'laukia')) return html`<span class="zyma demesys">Laukia kliento patvirtinimo</span>`;
+  const t = {
+    atvira: b.samatos.some((s) => s.busena === 'aktyvi') ? 'Yra sąmata' : 'Laukia sąmatos',
+    vykdoma: 'Vykdoma', uzbaigta: 'Užbaigta', atsaukta: 'Atšaukta',
+  }[b.busena];
+  return html`<span class="zyma ${b.busena}">${t}</span>`;
+}
+
+export function tiekejoVardas(t: Tiekejas): Html {
+  return html`<a href="#/tiekejas/${t.id}" class="vardas">${t.pavadinimas}</a>
+    ${t.demo && html`<span class="zyma demo">DEMO</span>`}
+    ${arPatikrinta(t) && html`<span class="zyma patikrinta">patikrinta</span>`}`;
+}
+
+export function faktaiTrumpai(f: Faktai): Html {
+  if (!f.uzbaigta) return html`<p class="pastaba">Dar nėra užbaigtų darbų.</p>`;
+  return html`<p class="pastaba">Užbaigta: ${f.uzbaigta} · neviršijo patvirtintos sumos: ${f.nevirsijoPatvirtintos} iš ${f.uzbaigta}
+    · baigta laiku: ${f.laiku} iš ${f.uzbaigta}</p>`;
+}
+
+export function eiluciuSarasas(eilutes: Eilute[], numeriai: Record<string, string> = {}): Html {
+  return html`<ul class="eilutes">${eilutes.map((e) => html`<li>
+    <div><strong>${e.pavadinimas}</strong><small>${e.rusis === 'dalis'
+      ? html`${DALIES_TIPAS[e.daliesTipas]} · ${skaicius(e.kiekisX100)} × ${eurai(e.vienetoKainaCt)}${numeriai[e.id] ? html` · nr. ${numeriai[e.id]}` : ''}`
+      : html`darbas · ${skaicius(e.valandosX100)} val. × ${eurai(e.ikainisCt)}`}</small></div>
+    <span class="suma">${eurai(eilutesSuma(e))}</span></li>`)}
+    <li class="viso"><div>Iš viso</div><span class="suma">${eurai(suma(eilutes))}</span></li></ul>`;
+}
+
+/** Pradinė → patvirtinta → galutinė: svarbiausia bylos informacija vienoje vietoje. */
+export function sumuJuosta(b: Byla): Html {
+  const g = galiojanti(b);
+  if (!g) return html``;
+  const pradine = b.patvirtinimas!.sumaCt;
+  const u = b.uzbaigimas;
+  const langelis = (pav: string, sumaCt: number | undefined, pokytis?: number, blogai?: boolean) => html`<div>
+    <small>${pav}</small><b>${sumaCt === undefined ? '—' : eurai(sumaCt)}</b>
+    ${pokytis ? html`<em class="${blogai ? 'blogai' : ''}">${skirtumoTekstas(pokytis)}</em>` : ''}</div>`;
+  return html`<section class="juosta">
+    ${langelis('Pradinė sąmata', pradine)}
+    ${langelis('Patvirtinta', g.sumaCt, g.sumaCt - pradine)}
+    ${langelis('Galutinė', u?.galutineSumaCt, u?.skirtumasCt, (u?.skirtumasCt ?? 0) > 0)}
+  </section>
+  ${u && html`<p class="palyginimas ${u.skirtumasCt > 0 ? 'blogai' : 'gerai'}">${u.skirtumasCt > 0
+    ? `Galutinė suma viršija patvirtintą ${eurai(u.skirtumasCt)}. Šio skirtumo klientas nepatvirtino.`
+    : 'Galutinė suma neviršija patvirtintos.'}</p>`}`;
+}
+
+export function nuotraukos(ids: string[]): Html {
+  if (!ids.length) return html`<p class="pastaba">Nuotraukų nėra.</p>`;
+  return html`<div class="foto">${ids.map((id) => html`<figure><img data-foto="${id}" alt="Nuotrauka"><figcaption></figcaption></figure>`)}</div>`;
+}
+
+export async function ikeltiNuotraukas(el: HTMLElement, p: Paslauga): Promise<void> {
+  await Promise.all(Array.from(el.querySelectorAll<HTMLImageElement>('img[data-foto]'), async (img) => {
+    const n = await p.saugykla.nuotrauka(img.dataset.foto!);
+    if (!n) return;
+    img.src = n.dataUrl;
+    img.nextElementSibling!.textContent = 'Įkelta ' + laikas(n.ikelta);
+    await img.decode().catch(() => {});
+  }));
+}
+
+export function zurnalas(b: Byla): Html {
+  const KAS = { klientas: 'Klientas', tiekejas: 'Tiekėjas', sistema: 'Sistema' };
+  return html`<ol class="zurnalas">${b.zurnalas.map((z) =>
+    html`<li><small>${laikas(z.laikas)} · ${KAS[z.kas]}</small>${z.tekstas}</li>`)}</ol>`;
+}
+
+export function atsisiusti(vardas: string, turinys: string, tipas: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([turinys], { type: tipas }));
+  a.download = vardas;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+
+/** Vykdo veiksmą, užrakina mygtuką, parodo klaidą šalia formos. */
+export async function vykdyti(ctx: Ctx, el: HTMLElement, veiksmas: () => Promise<void>): Promise<void> {
+  const mygtukai = el.querySelectorAll('button');
+  const klaida = el.querySelector<HTMLElement>(':scope > .klaida') ?? el.appendChild(document.createElement('p'));
+  klaida.className = 'klaida';
+  klaida.setAttribute('role', 'alert');
+  klaida.textContent = '';
+  mygtukai.forEach((m) => (m.disabled = true));
+  try {
+    await veiksmas();
+  } catch (e) {
+    if (!(e instanceof DalykineKlaida || (e instanceof Error && e.constructor.name === 'VersijosKonfliktas'))) console.error(e);
+    klaida.textContent = e instanceof Error ? e.message : String(e);
+    klaida.scrollIntoView({ block: 'nearest' });
+    ctx.pranesti(klaida.textContent);
+  } finally {
+    mygtukai.forEach((m) => (m.disabled = false));
+  }
+}
+
+export function forma(
+  ctx: Ctx, el: HTMLElement, pasirinkiklis: string,
+  veiksmas: (d: FormData, f: HTMLFormElement, mygtukas: string) => Promise<void>,
+): void {
+  el.querySelectorAll<HTMLFormElement>(pasirinkiklis).forEach((f) =>
+    f.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const mygtukas = (ev.submitter as HTMLButtonElement | null)?.value ?? '';
+      const d = new FormData(f);
+      void vykdyti(ctx, f, () => veiksmas(d, f, mygtukas));
+    }));
+}
+
+export const tekstas = (d: FormData, k: string) => String(d.get(k) ?? '').trim();

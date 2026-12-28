@@ -1,0 +1,110 @@
+import './style.css';
+import { Paslauga } from './app/paslauga';
+import { AtmintiesSaugykla } from './data/atmintis';
+import { uzpildytiDemo } from './data/demo';
+import { IndexedDbSaugykla } from './data/indexeddb';
+import type { Saugykla } from './data/saugykla';
+import { atsisiusti, ikeltiNuotraukas, type Ctx, type Vaizdas } from './ui/bendri';
+import { html } from './ui/html';
+import { bylosVaizdas, naujas, pradzia } from './ui/klientas';
+import { suvestine } from './ui/suvestine';
+import { lenta, lentosByla, profilis, servisas, servisoByla } from './ui/tiekejas';
+
+const DB = 'mechanikas';
+
+const MARSRUTAI: [RegExp, (ctx: Ctx, id: string) => Promise<Vaizdas>][] = [
+  [/^#\/klientas$/, pradzia],
+  [/^#\/klientas\/naujas$/, naujas],
+  [/^#\/klientas\/byla\/(\w+)$/, bylosVaizdas],
+  [/^#\/lenta$/, lenta],
+  [/^#\/lenta\/byla\/(\w+)$/, lentosByla],
+  [/^#\/servisas$/, servisas],
+  [/^#\/servisas\/byla\/(\w+)$/, servisoByla],
+  [/^#\/tiekejas\/([\w-]+)$/, profilis],
+  [/^#\/spausdinti\/(\w+)$/, suvestine],
+];
+
+async function paleisti(): Promise<void> {
+  const saknis = document.getElementById('app')!;
+  let saugykla: Saugykla;
+  let laikina = false;
+  try {
+    saugykla = await IndexedDbSaugykla.atidaryti(DB);
+  } catch {
+    saugykla = new AtmintiesSaugykla();
+    laikina = true;
+  }
+  await uzpildytiDemo(saugykla, new Date());
+  const p = new Paslauga(saugykla);
+
+  let eiles = 0;
+  const ctx: Ctx = {
+    p,
+    eiti: (h) => { location.hash = h; },
+    perpiesti: () => piesti(false),
+    pranesti(t) {
+      const el = document.getElementById('pranesimas')!;
+      el.textContent = t;
+      el.classList.add('matomas');
+      clearTimeout(Number(el.dataset.laikmatis));
+      el.dataset.laikmatis = String(setTimeout(() => el.classList.remove('matomas'), 3500));
+    },
+  };
+
+  async function piesti(naujasPuslapis: boolean): Promise<void> {
+    const sitas = ++eiles;
+    const hash = location.hash || '#/klientas';
+    const rasta = MARSRUTAI.find(([r]) => r.test(hash));
+    let v: Vaizdas;
+    try {
+      const [r, vaizdas] = rasta ?? MARSRUTAI[0]!;
+      v = await vaizdas(ctx, hash.match(r)?.[1] ?? '');
+    } catch (e) {
+      v = {
+        skirtukas: 'klientas', antraste: 'Nepavyko atidaryti', atgal: '#/klientas',
+        turinys: html`<p class="klaida">${e instanceof Error ? e.message : String(e)}</p>`,
+      };
+    }
+    if (sitas !== eiles) return;
+    const y = window.scrollY;
+    const skirtukas = (id: Vaizdas['skirtukas'], t: string) =>
+      html`<a href="#/${id}" ${v.skirtukas === id ? html`aria-current="page"` : ''}>${t}</a>`;
+    saknis.innerHTML = html`
+      <header class="virsus">
+        ${v.atgal ? html`<a class="atgal" href="${v.atgal}" aria-label="Atgal">‹</a>` : html`<span class="logo" aria-hidden="true">M</span>`}
+        <h1>${v.antraste}</h1>
+      </header>
+      <p class="prototipas">Prototipas: duomenys tik šioje naršyklėje${laikina ? ' ir dings uždarius (saugykla neprieinama)' : ''}. DEMO tiekėjai išgalvoti.</p>
+      <main>${v.turinys}
+        ${hash === '#/klientas' ? html`<footer>
+          <button class="nuoroda" id="kopija">Atsisiųsti savo duomenų kopiją (JSON)</button>
+          <button class="nuoroda" id="isvalyti">Ištrinti visus šios naršyklės duomenis</button></footer>` : ''}
+      </main>
+      <nav class="apacia">${skirtukas('klientas', 'Klientas')}${skirtukas('lenta', 'Darbų lenta')}${skirtukas('servisas', 'Servisas')}</nav>`.s;
+    document.title = `${v.antraste} – Mechanikas`;
+    const main = saknis.querySelector<HTMLElement>('main')!;
+    v.susieti?.(main);
+    main.querySelector('#kopija')?.addEventListener('click', async () => {
+      const bylos = await p.bylos();
+      const ids = new Set(bylos.flatMap((b) => [
+        ...b.nuotraukos, ...b.irodymai.pries, ...b.irodymai.po, ...b.pakeitimai.flatMap((x) => x.nuotraukos),
+      ]));
+      const nuotraukos = await Promise.all([...ids].map((id) => saugykla.nuotrauka(id)));
+      atsisiusti('mechanikas-kopija.json', JSON.stringify({ bylos, tiekejai: await p.tiekejai(), nuotraukos }), 'application/json');
+    });
+    main.querySelector('#isvalyti')?.addEventListener('click', () => {
+      if (!confirm('Ištrinti visas bylas ir nuotraukas šioje naršyklėje? Atkurti nebus galima.')) return;
+      const r = indexedDB.deleteDatabase(DB);
+      r.onsuccess = r.onblocked = () => location.reload();
+      localStorage.removeItem('mechanikas.tiekejas');
+    });
+    window.scrollTo(0, naujasPuslapis ? 0 : y);
+    await ikeltiNuotraukas(main, p);
+    main.dispatchEvent(new CustomEvent('nuotraukos-ikeltos'));
+  }
+
+  addEventListener('hashchange', () => void piesti(true));
+  await piesti(true);
+}
+
+void paleisti();

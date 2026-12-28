@@ -1,0 +1,239 @@
+// Visas srautas 1–8 telefono ekrane (360×640). Paleidimas: npm run build && npm run e2e
+import assert from 'node:assert/strict';
+import { mkdir, readFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+
+const EKRANAI = new URL('./ekranai/', import.meta.url).pathname;
+await mkdir(EKRANAI, { recursive: true });
+const serveris = await preview({ preview: { port: 4173 } });
+const narsykle = await chromium.launch();
+const kontekstas = await narsykle.newContext({
+  viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+  locale: 'lt-LT', acceptDownloads: true,
+});
+const page = await kontekstas.newPage();
+const klaidos = [];
+page.on('pageerror', (e) => klaidos.push(e.message));
+page.on('console', (m) => m.type() === 'error' && klaidos.push(m.text()));
+
+const baze = serveris.resolvedUrls.local[0];
+let nr = 0;
+
+async function patikrintiPloti(vieta) {
+  const plotis = await page.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(plotis <= 360, `${vieta}: puslapis platesnis už ekraną (${plotis}px)`);
+}
+async function ekranas(vardas, visas = false) {
+  await patikrintiPloti(vardas);
+  await page.screenshot({ path: `${EKRANAI}${String(++nr).padStart(2, '0')}-${vardas}.png`, fullPage: visas });
+}
+async function eiti(hash) {
+  await page.goto(baze + hash);
+  await page.locator('main').waitFor();
+}
+const tekstas = (t) => page.getByText(t).first().waitFor();
+const mygtukas = (t) => page.getByRole('button', { name: t });
+
+async function foto(pavadinimas) {
+  const url = await page.evaluate((t) => {
+    const c = document.createElement('canvas');
+    c.width = 800; c.height = 600;
+    const x = c.getContext('2d');
+    x.fillStyle = '#8fa3bd'; x.fillRect(0, 0, 800, 600);
+    x.fillStyle = '#14263d'; x.font = 'bold 64px sans-serif'; x.fillText('DEMO ' + t, 60, 320);
+    return c.toDataURL('image/png');
+  }, pavadinimas);
+  return { name: `${pavadinimas}.png`, mimeType: 'image/png', buffer: Buffer.from(url.split(',')[1], 'base64') };
+}
+
+async function kaip(id) {
+  await page.locator('[data-tiekejas]').selectOption(id);
+  await page.waitForFunction((v) => document.querySelector('[data-tiekejas]')?.value === v, id);
+}
+
+async function eilute(forma, rusis, laukai) {
+  await forma.getByRole('button', { name: rusis === 'dalis' ? '+ Dalis' : '+ Darbas' }).click();
+  const fs = forma.locator('fieldset.eilute').last();
+  await fs.locator('[name=pavadinimas]').fill(laukai.pavadinimas);
+  if (laukai.tipas) await fs.locator('[name=daliesTipas]').selectOption(laukai.tipas);
+  if (laukai.kiekis) await fs.locator('[name=kiekis]').fill(laukai.kiekis);
+  await fs.locator('[name=kaina]').fill(laukai.kaina);
+}
+
+const poDienu = (n) => {
+  const d = new Date(Date.now() + n * 864e5);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+try {
+  // 1. Klientas aprašo gedimą
+  await eiti('#/klientas');
+  await tekstas('DEMO užklausa');
+  await ekranas('pradzia');
+  await page.getByRole('link', { name: 'Aprašyti gedimą' }).click();
+  await mygtukas('Siųsti užklausą').click();
+  await tekstas('Įrašykite vardą.');
+  await page.locator('[name=aprasymas]').fill('Stabdant vibruoja vairas ir girdėti cypimas.');
+  await page.locator('[name=specializacija]').selectOption('stabdziai');
+  await page.locator('[name=foto]').setInputFiles(await foto('gedimas'));
+  await page.locator('[name=nr]').fill('tst 001');
+  await page.locator('[name=marke]').fill('Bandomasis');
+  await page.locator('[name=modelis]').fill('Modelis <b>x</b>');
+  await page.locator('[name=metai]').fill('2012');
+  await page.locator('[name=miestas]').selectOption('Kaunas');
+  await page.locator('[name=vardas]').fill('Testas');
+  await ekranas('nauja-uzklausa', true);
+  await mygtukas('Siųsti užklausą').click();
+  await page.waitForURL(/klientas\/byla\//);
+  await tekstas('Dar niekas nepateikė sąmatos');
+  assert.equal(await page.locator('h1 b').count(), 0, 'vartotojo tekstas neturi virsti HTML');
+  const id = page.url().split('/').pop();
+
+  // 2. Servisas pateikia sąmatą
+  await eiti('#/lenta');
+  await kaip('demo-pagalba');
+  await tekstas('atvirų užklausų nėra');
+  await kaip('demo-servisas');
+  await ekranas('darbu-lenta');
+  await eiti(`#/lenta/byla/${id}`);
+  assert.ok(!(await page.locator('main').innerText()).includes('TST001'), 'numeris neturi būti matomas lentoje');
+  const sf = page.locator('#samata');
+  await sf.locator('[name=diagnoze]').fill('Susidėvėję priekiniai diskai ir kaladėlės.');
+  await eilute(sf, 'dalis', { pavadinimas: 'Priekinės kaladėlės', tipas: 'analogas', kaina: '40' });
+  await eilute(sf, 'darbas', { pavadinimas: 'Kaladėlių keitimas', kiekis: '1,5', kaina: '30' });
+  await sf.locator('[name=pabaiga]').fill(poDienu(3));
+  await ekranas('samatos-forma', true);
+  await sf.getByRole('button', { name: 'Pateikti sąmatą' }).click();
+  await tekstas('Keisti sąmatą');
+
+  // 7. Antra nuomonė ir dalių pasiūlymas
+  await eiti(`#/klientas/byla/${id}`);
+  await page.getByText('Prašyti antros nuomonės').first().click();
+  await mygtukas('Prašyti antros nuomonės').click();
+  await tekstas('atsakymų dar nėra');
+  await eiti(`#/lenta/byla/${id}`);
+  await kaip('demo-mobilus');
+  await tekstas('Kito tiekėjo diagnozė');
+  assert.ok(!(await page.locator('#nuomone').locator('..').innerText()).includes('Pavyzdys'));
+  await page.locator('#nuomone textarea').fill('Siūlyčiau prieš keičiant išmatuoti diskų storį.');
+  await mygtukas('Pateikti nuomonę').click();
+  await page.locator('#nuomone textarea').waitFor();
+  await kaip('demo-dalys');
+  await page.locator('#dalis [name=pavadinimas]').fill('Stabdžių diskas');
+  await page.locator('#dalis [name=tipas]').selectOption('naudota');
+  await page.locator('#dalis [name=kaina]').fill('15');
+  await mygtukas('Siūlyti').click();
+  await page.waitForFunction(() => document.querySelector('#dalis [name=pavadinimas]')?.value === '');
+
+  // 3. Klientas patvirtina
+  await eiti(`#/klientas/byla/${id}`);
+  await tekstas('išmatuoti diskų storį');
+  await ekranas('samatos-pas-klienta', true);
+  await mygtukas('Patvirtinti sąmatą').click();
+  await tekstas('Pažymėkite, kad patvirtinate sumą.');
+  await page.locator('[data-tvirtinti] input[type=checkbox]').check();
+  await mygtukas('Patvirtinti sąmatą').click();
+  await tekstas('Patvirtinti darbai');
+
+  // 4. Papildomas darbas su nuotrauka
+  await eiti('#/servisas');
+  await kaip('demo-servisas');
+  await eiti(`#/servisas/byla/${id}`);
+  await page.getByText('Reikia papildomo darbo').click();
+  const pf = page.locator('#pakeitimas');
+  await eilute(pf, 'dalis', { pavadinimas: 'Priekiniai diskai', tipas: 'originali', kiekis: '2', kaina: '35,50' });
+  await tekstas('Reikės kliento patvirtinimo ir nuotraukos');
+  await pf.locator('[name=priezastis]').fill('Diskai plonesni už leistiną ribą.');
+  await pf.getByRole('button', { name: 'Siųsti klientui' }).click();
+  await tekstas('būtina nuotrauka');
+  await pf.locator('[name=foto]').setInputFiles(await foto('diskas'));
+  await pf.getByRole('button', { name: 'Siųsti klientui' }).click();
+  await tekstas('Laukiama, kol klientas atsakys');
+
+  await eiti(`#/klientas/byla/${id}`);
+  await tekstas('Reikia jūsų patvirtinimo');
+  await ekranas('pakeitimas-klientui');
+  await mygtukas(/Patvirtinu 156,00/).click();
+  await page.locator('#pakeitimas').waitFor({ state: 'detached' });
+  await tekstas('+71,00');
+
+  // 5. Įrodymai ir 6. užbaigimas
+  await eiti(`#/servisas/byla/${id}`);
+  const uf = page.locator('#uzbaigti');
+  await uf.locator('[name=gd]').fill('6');
+  await uf.locator('[name=gw]').fill('3');
+  await uf.getByRole('button', { name: 'Užbaigti darbą' }).click();
+  await tekstas(/Trūksta: nuotraukos/);
+  const ir = page.locator('#irodymai');
+  await ir.locator('[name=pries]').setInputFiles(await foto('prieš'));
+  await ir.locator('[name=po]').setInputFiles(await foto('po'));
+  await ir.locator('[name=rida]').fill('182000');
+  await ir.getByLabel('Grąžintos klientui').check();
+  for (const [i, laukas] of (await ir.locator('input[name^="nr-"]').all()).entries()) await laukas.fill(`DEMO-${i + 1}`);
+  await ir.getByRole('button', { name: 'Išsaugoti įrodymus' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('.foto img').length >= 2);
+  await uf.locator('[name=gd]').fill('6');
+  await uf.locator('[name=gw]').fill('3');
+  await uf.locator('[name=suma]').fill('160');
+  await tekstas(/Viršija patvirtintą 4,00/);
+  await uf.locator('[name=suma]').fill('156');
+  await uf.getByRole('button', { name: 'Užbaigti darbą' }).click();
+  await tekstas('Galutinė suma neviršija patvirtintos.');
+  await ekranas('servisas-uzbaigta', true);
+
+  await eiti(`#/klientas/byla/${id}`);
+  await tekstas('Garantijos kortelė');
+  await page.locator('#komentaras textarea').fill('Darbas atliktas, kaina keitėsi vieną kartą.');
+  await mygtukas('Paskelbti').click();
+  await page.locator('#komentaras').waitFor({ state: 'detached' });
+  await ekranas('klientas-uzbaigta', true);
+  const [kal] = await Promise.all([page.waitForEvent('download'), page.locator('#kalendorius').click()]);
+  assert.match(await readFile(await kal.path(), 'utf8'), /BEGIN:VEVENT/);
+
+  await eiti(`#/servisas/byla/${id}`);
+  await page.locator('#atsakymas textarea').fill('Ačiū, kad patvirtinote pakeitimą.');
+  await mygtukas('Atsakyti').click();
+  await page.locator('#atsakymas').waitFor({ state: 'detached' });
+  await eiti('#/tiekejas/demo-servisas');
+  await tekstas('1 iš 1');
+  await ekranas('tiekejo-faktai', true);
+
+  await eiti('#/servisas');
+  const [csv] = await Promise.all([page.waitForEvent('download'), page.locator('#csv').click()]);
+  assert.match(await readFile(await csv.path(), 'utf8'), /Priekiniai diskai/);
+  await page.getByText('Rankinis patikrinimas').click();
+  await page.locator('[name=kas]').fill('Testuotojas');
+  await page.locator('[name=saltinis]').fill('DEMO šaltinis');
+  await page.locator('[name=irasas]').fill('DEMO-123');
+  await mygtukas('Pažymėti „patikrinta“').click();
+  await page.locator('.zyma.patikrinta').waitFor();
+  await ekranas('servisas', true);
+  await page.getByText('Naujas tiekėjas').click();
+  await page.locator('#naujas [name=pavadinimas]').fill('DEMO Naujas „Bandomasis“');
+  await page.locator('#naujas input[value=stabdziai]').check();
+  await mygtukas('Registruoti').click();
+  await tekstas('Tiekėjas įregistruotas');
+
+  // 8. Suvestinė ginčui
+  await eiti(`#/klientas/byla/${id}`);
+  await page.getByRole('link', { name: 'Įrodymų suvestinė ginčui' }).click();
+  await mygtukas('Spausdinti / išsaugoti PDF').waitFor();
+  assert.ok(await page.locator('.suvestine img').evaluateAll((a) => a.length >= 4 && a.every((i) => i.naturalWidth > 0)));
+  await ekranas('suvestine', true);
+  await page.pdf({ path: `${EKRANAI}suvestine.pdf`, format: 'A4', margin: { top: '12mm', bottom: '12mm', left: '12mm', right: '12mm' } });
+
+  // Duomenys išlieka perkrovus
+  await page.reload();
+  await mygtukas('Spausdinti / išsaugoti PDF').waitFor();
+
+  assert.deepEqual(klaidos, []);
+  console.log(`Gerai: visas srautas 1–8 praėjo 360×640 ekrane, ${nr} ekrano kopijos – e2e/ekranai/`);
+} catch (e) {
+  await page.screenshot({ path: `${EKRANAI}klaida.png`, fullPage: true });
+  console.error('Naršyklės klaidos:', klaidos);
+  throw e;
+} finally {
+  await narsykle.close();
+  await serveris.close();
+}

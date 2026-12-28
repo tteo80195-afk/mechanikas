@@ -27,7 +27,13 @@ export class IndexedDbSaugykla implements Saugykla {
         r.result.createObjectStore(l, { keyPath: 'id' });
       }
     };
-    return new IndexedDbSaugykla(await laukti(r));
+    const db = await laukti(r);
+    // Kitame lange trinant duomenis, šis ryšys turi užsidaryti, kad trynimas neužstrigtų.
+    db.onversionchange = () => {
+      db.close();
+      location.reload();
+    };
+    return new IndexedDbSaugykla(db);
   }
 
   private skaityti<T>(l: Lentele, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {

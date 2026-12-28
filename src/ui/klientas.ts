@@ -1,0 +1,242 @@
+import { MIESTAI } from '../domain/atranka';
+import { galiojanti, normalizuotiNr, vertintiPakeitima } from '../domain/byla';
+import { DalykineKlaida, vietineData } from '../domain/pagalbines';
+import { eurai, skaitytiX100, skirtumoTekstas, suma } from '../domain/pinigai';
+import type { Byla, Pakeitimas, Samata, Specializacija, Tiekejas } from '../domain/tipai';
+import { ics } from '../integrations/ics';
+import {
+  atsisiusti, busena, data, eiluciuSarasas, faktaiTrumpai, forma, laikas, nuotraukos, SENOS_DALYS, SPEC,
+  sumuJuosta, tekstas, tiekejoVardas, zurnalas, type Ctx, type Vaizdas,
+} from './bendri';
+import { fotoLaukas, irasytiNuotraukas } from './formos';
+import { html, type Html } from './html';
+
+function korta(b: Byla): Html {
+  const g = galiojanti(b);
+  return html`<a class="korta" href="#/klientas/byla/${b.id}">
+    <div class="eile"><strong>${b.automobilis.marke} ${b.automobilis.modelis}</strong>${busena(b)}</div>
+    <small>${b.automobilis.valstybinisNr} · ${SPEC[b.specializacija]} · ${b.miestas}${b.demo ? ' · DEMO' : ''}</small>
+    <p class="trumpai">${b.aprasymas}</p>
+    ${g && html`<span class="suma">${eurai(b.uzbaigimas?.galutineSumaCt ?? g.sumaCt)}</span>`}
+  </a>`;
+}
+
+export async function pradzia(ctx: Ctx): Promise<Vaizdas> {
+  const bylos = await ctx.p.bylos();
+  return {
+    skirtukas: 'klientas',
+    antraste: 'Mano remonto bylos',
+    turinys: html`
+      <a class="mygtukas pilnas" href="#/klientas/naujas">Aprašyti gedimą</a>
+      ${bylos.length ? bylos.map(korta) : html`<p class="pastaba">Bylų dar nėra.</p>`}`,
+  };
+}
+
+export async function naujas(ctx: Ctx): Promise<Vaizdas> {
+  return {
+    skirtukas: 'klientas',
+    antraste: 'Aprašyti gedimą',
+    atgal: '#/klientas',
+    turinys: html`<form id="nauja" class="korta" novalidate>
+      <label>Kas negerai?<textarea name="aprasymas" rows="4" placeholder="Kada girdisi, ką rodo prietaisų skydelis…"></textarea></label>
+      <label>Sritis<select name="specializacija">${Object.entries(SPEC).map(([v, t]) =>
+        html`<option value="${v}" ${v === 'kita' ? 'selected' : ''}>${t}</option>`)}</select></label>
+      ${fotoLaukas('foto', 'Nuotraukos (nebūtina)')}
+      <label>Valstybinis numeris<input name="nr" autocapitalize="characters"></label>
+      <div class="du"><label>Markė<input name="marke"></label><label>Modelis<input name="modelis"></label></div>
+      <div class="du"><label>Metai<input name="metai" inputmode="numeric" maxlength="4"></label>
+        <label>VIN (nebūtina)<input name="vin" maxlength="17" autocapitalize="characters"></label></div>
+      <label>Miestas<select name="miestas"><option value="">— pasirinkite —</option>${Object.keys(MIESTAI).map((m) => html`<option>${m}</option>`)}</select></label>
+      <label>Jūsų vardas<input name="vardas" autocomplete="given-name"></label>
+      <label>Telefonas (nebūtina)<input name="telefonas" type="tel" autocomplete="tel"></label>
+      <p class="pastaba">Tiekėjas vardą, telefoną ir valstybinį numerį pamato tik tada, kai patvirtinate jo sąmatą.</p>
+      <button class="mygtukas pilnas">Siųsti užklausą</button>
+    </form>`,
+    susieti(el) {
+      forma(ctx, el, '#nauja', async (d, f) => {
+        const metaiT = tekstas(d, 'metai');
+        const metai = metaiT ? Number(metaiT) : undefined;
+        if (metai !== undefined && !(Number.isInteger(metai) && metai >= 1900 && metai <= new Date().getFullYear() + 1)) {
+          throw new DalykineKlaida('Patikrinkite automobilio metus.');
+        }
+        const n = {
+          klientas: { vardas: tekstas(d, 'vardas'), telefonas: tekstas(d, 'telefonas') },
+          automobilis: {
+            valstybinisNr: tekstas(d, 'nr'), marke: tekstas(d, 'marke'), modelis: tekstas(d, 'modelis'),
+            metai, vin: tekstas(d, 'vin'),
+          },
+          miestas: tekstas(d, 'miestas'),
+          specializacija: tekstas(d, 'specializacija') as Specializacija,
+          aprasymas: tekstas(d, 'aprasymas'),
+        };
+        const b = await ctx.p.sukurtiByla({ ...n, nuotraukos: await irasytiNuotraukas(ctx.p, f, 'foto') });
+        ctx.eiti(`#/klientas/byla/${b.id}`);
+      });
+    },
+  };
+}
+
+function pakeitimoKorta(p: Pakeitimas, pradineCt: number): Html {
+  const v = vertintiPakeitima(p.ankstesnesEilutes, p.eilutes, p.ankstesnePabaigosData, p.pabaigosData);
+  const salinta = p.ankstesnesEilutes.filter((e) => !p.eilutes.some((n) => n.id === e.id));
+  return html`<section class="korta svarbu" id="pakeitimas">
+    <h2>Reikia jūsų patvirtinimo</h2>
+    <p>${p.priezastis}</p>
+    ${nuotraukos(p.nuotraukos)}
+    <ul class="priezastys">${v.priezastys.map((x) => html`<li>${x}</li>`)}
+      ${salinta.map((e) => html`<li>Išbraukta: ${e.pavadinimas}</li>`)}</ul>
+    <dl class="skirtumai">
+      <dt>Buvo patvirtinta</dt><dd>${eurai(p.ankstesneSumaCt)}</dd>
+      <dt>Būtų</dt><dd><b>${eurai(p.naujaSumaCt)}</b></dd>
+      <dt>Skirtumas nuo dabartinės</dt><dd>${skirtumoTekstas(p.naujaSumaCt - p.ankstesneSumaCt)}</dd>
+      <dt>Skirtumas nuo pradinės (${eurai(pradineCt)})</dt><dd>${skirtumoTekstas(p.naujaSumaCt - pradineCt)}</dd>
+      <dt>Baigti iki</dt><dd>${p.pabaigosData}${p.pabaigosData !== p.ankstesnePabaigosData ? ` (buvo ${p.ankstesnePabaigosData})` : ''}</dd>
+    </dl>
+    <details><summary>Visos eilutės po pakeitimo</summary>${eiluciuSarasas(p.eilutes)}</details>
+    <form data-pakeitimas="${p.id}" data-suma="${p.naujaSumaCt}">
+      <button class="mygtukas pilnas" name="ats" value="taip">Patvirtinu ${eurai(p.naujaSumaCt)}</button>
+      <button class="mygtukas pilnas pavojus" name="ats" value="ne">Nesutinku, lieka ${eurai(p.ankstesneSumaCt)}</button>
+    </form>
+  </section>`;
+}
+
+async function samatosKorta(ctx: Ctx, b: Byla, s: Samata, t: Tiekejas): Promise<Html> {
+  const viso = suma(s.eilutes);
+  const negalioja = s.galiojaIki < vietineData(new Date());
+  return html`<section class="korta samata">
+    <div class="eile"><div>${tiekejoVardas(t)}</div></div>
+    ${faktaiTrumpai(await ctx.p.faktai(t.id))}
+    <h3>Diagnozė</h3><p>${s.diagnoze}</p>
+    ${eiluciuSarasas(s.eilutes)}
+    <p class="pastaba">Galioja iki ${s.galiojaIki} · žada baigti iki ${s.pabaigosData}</p>
+    ${b.busena === 'atvira' && s.busena === 'aktyvi' && (negalioja
+      ? html`<p class="klaida">Sąmatos galiojimas baigėsi.</p>`
+      : html`<form data-tvirtinti="${s.id}" data-suma="${viso}">
+          <label class="varnele"><input type="checkbox" name="sutinku">Patvirtinu ${eurai(viso)} ir pabaigą iki ${s.pabaigosData}. Brangiau – tik man dar kartą patvirtinus.</label>
+          <button class="mygtukas pilnas">Patvirtinti sąmatą</button>
+        </form>`)}
+    ${b.busena === 'atvira' && s.busena === 'aktyvi' && b.antraNuomone?.samataId !== s.id && html`<form data-antra="${s.id}">
+      <details><summary>Prašyti antros nuomonės</summary>
+        <label class="varnele"><input type="checkbox" name="rodyti" checked>Rodyti kitiems šią sąmatą (be serviso pavadinimo)</label>
+        <button class="mygtukas pilnas antrinis">Prašyti antros nuomonės</button>
+      </details></form>`}
+  </section>`;
+}
+
+export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
+  const b = await ctx.p.byla(id);
+  const tiekejai = new Map((await ctx.p.tiekejai()).map((t) => [t.id, t]));
+  const g = galiojanti(b);
+  const laukia = b.pakeitimai.find((p) => p.busena === 'laukia');
+  const vykdytojas = b.patvirtinimas && tiekejai.get(b.patvirtinimas.tiekejasId);
+  const aktyvios = b.samatos.filter((s) => s.busena === 'aktyvi').sort((x, y) => suma(x.eilutes) - suma(y.eilutes));
+  const samatos = await Promise.all(aktyvios.map((s) => samatosKorta(ctx, b, s, tiekejai.get(s.tiekejasId)!)));
+  const i = b.irodymai;
+  const u = b.uzbaigimas;
+  const istorija = (await ctx.p.bylos()).filter((x) =>
+    x.id !== b.id && x.busena === 'uzbaigta'
+    && normalizuotiNr(x.automobilis.valstybinisNr) === b.automobilis.valstybinisNr);
+
+  return {
+    skirtukas: 'klientas',
+    antraste: `${b.automobilis.marke} ${b.automobilis.modelis}`,
+    atgal: '#/klientas',
+    turinys: html`
+      <div class="eile">${busena(b)}<small>${b.automobilis.valstybinisNr} · ${b.miestas}${b.demo ? ' · DEMO' : ''}</small></div>
+      ${laukia && pakeitimoKorta(laukia, b.patvirtinimas!.sumaCt)}
+      ${sumuJuosta(b)}
+
+      <section class="korta"><h2>Gedimas</h2><p>${b.aprasymas}</p>${b.nuotraukos.length ? nuotraukos(b.nuotraukos) : ''}</section>
+
+      ${b.busena === 'atvira' && html`<h2>Sąmatos</h2>${samatos.length ? samatos
+        : html`<p class="pastaba">Dar niekas nepateikė sąmatos. Ją gali pateikti tiekėjas iš skirtuko „Darbų lenta“.</p>`}`}
+
+      ${b.antraNuomone && html`<section class="korta"><h2>Antra nuomonė</h2>
+        ${b.nuomones.length ? b.nuomones.map((n) => html`<div class="nuomone">${tiekejoVardas(tiekejai.get(n.tiekejasId)!)}<p>${n.tekstas}</p></div>`)
+          : html`<p class="pastaba">Paprašyta, atsakymų dar nėra.</p>`}</section>`}
+
+      ${b.daliuPasiulymai.length > 0 && html`<section class="korta"><h2>Dalių pasiūlymai</h2>
+        <ul class="eilutes">${b.daliuPasiulymai.map((d) => html`<li><div><strong>${d.pavadinimas}</strong>
+          <small>${tiekejai.get(d.tiekejasId)?.pavadinimas} · ${d.daliesTipas === 'originali' ? 'nauja originali' : d.daliesTipas}${d.daliesNumeris ? ` · nr. ${d.daliesNumeris}` : ''}</small></div>
+          <span class="suma">${eurai(d.kainaCt)}</span></li>`)}</ul></section>`}
+
+      ${g && vykdytojas && html`<section class="korta"><h2>Patvirtinti darbai</h2>
+        <div>${tiekejoVardas(vykdytojas)}</div>
+        ${eiluciuSarasas(g.eilutes, i.daliuNumeriai)}
+        <p class="pastaba">Patvirtinta ${laikas(b.patvirtinimas!.laikas)} · baigti iki ${g.pabaigosData}</p></section>
+
+        <section class="korta"><h2>Įrodymai</h2>
+          <h3>Prieš</h3>${nuotraukos(i.pries)}<h3>Po</h3>${nuotraukos(i.po)}
+          <dl class="skirtumai"><dt>Rida</dt><dd>${i.rida !== undefined ? `${i.rida} km` : '—'}</dd>
+            <dt>Senos dalys</dt><dd>${i.senosDalys ? SENOS_DALYS[i.senosDalys] : '—'}</dd></dl>
+        </section>`}
+
+      ${u && html`<section class="korta garantija"><h2>Garantijos kortelė</h2>
+        <dl class="skirtumai">
+          <dt>Užbaigta</dt><dd>${data(u.laikas)}${u.laiku ? ' (laiku)' : ' (vėliau, nei žadėta)'}</dd>
+          <dt>Dalims</dt><dd>${u.garantija.dalimsMen ? `${u.garantija.dalimsMen} mėn.` : 'nesuteikta'}</dd>
+          <dt>Darbui</dt><dd>${u.garantija.darbuiMen ? `${u.garantija.darbuiMen} mėn.` : 'nesuteikta'}</dd>
+          ${u.garantija.kmRiba ? html`<dt>Ridos riba</dt><dd>${u.garantija.kmRiba} km</dd>` : ''}
+        </dl>
+        <p>${u.garantija.salygos}</p>
+        <p class="pastaba">Tai tiekėjo nurodytos sąlygos. Įstatyminės teisės gali būti platesnės (patikrinti).</p>
+      </section>
+
+      <section class="korta"><h2>Kiek paprašė sumokėti?</h2>
+        <p class="pastaba">${u.klientoNurodytaSumaCt === undefined ? 'Jei suma skiriasi nuo nurodytos aukščiau, įrašykite.'
+          : `Jūs nurodėte: ${eurai(u.klientoNurodytaSumaCt)}.`}</p>
+        <form id="sumoketa"><label>Suma, €<input name="suma" inputmode="decimal"></label><button class="mygtukas pilnas antrinis">Išsaugoti</button></form>
+      </section>
+
+      <section class="korta"><h2>Komentaras</h2>
+        ${b.atsiliepimas?.tekstas ? html`<p>${b.atsiliepimas.tekstas}</p>`
+          : html`<form id="komentaras"><label>Faktai apie šį darbą<textarea name="tekstas" rows="3"></textarea></label><button class="mygtukas pilnas antrinis">Paskelbti</button></form>`}
+        ${b.atsiliepimas?.atsakymas && html`<blockquote><small>Tiekėjo atsakymas</small>${b.atsiliepimas.atsakymas.tekstas}</blockquote>`}
+      </section>`}
+
+      ${istorija.length > 0 && html`<section class="korta"><h2>Automobilio istorija</h2><ul class="eilutes">${istorija.map((x) => html`<li>
+        <div><a href="#/klientas/byla/${x.id}">${data(x.uzbaigimas!.laikas)} · ${SPEC[x.specializacija]}</a>
+          <small>${x.irodymai.rida} km · ${x.aprasymas}</small></div>
+        <span class="suma">${eurai(x.uzbaigimas!.galutineSumaCt)}</span></li>`)}</ul></section>`}
+
+      <a class="mygtukas pilnas" href="#/spausdinti/${b.id}">Įrodymų suvestinė ginčui</a>
+      ${(b.busena === 'vykdoma' || u) && html`<button class="mygtukas pilnas antrinis" id="kalendorius">Įtraukti į kalendorių (.ics)</button>`}
+      ${b.busena === 'atvira' && html`<form id="atsaukti"><button class="nuoroda">Atšaukti užklausą</button></form>`}
+      <details class="korta"><summary>Bylos žurnalas</summary>${zurnalas(b)}</details>`,
+
+    susieti(el) {
+      forma(ctx, el, '[data-tvirtinti]', async (d, f) => {
+        if (!d.get('sutinku')) throw new DalykineKlaida('Pažymėkite, kad patvirtinate sumą.');
+        await ctx.p.patvirtintiSamata(b.id, f.dataset.tvirtinti!, Number(f.dataset.suma));
+        ctx.pranesti('Sąmata patvirtinta.');
+        await ctx.perpiesti();
+        window.scrollTo(0, 0);
+      });
+      forma(ctx, el, '[data-antra]', async (d, f) => {
+        await ctx.p.prasytiAntrosNuomones(b.id, f.dataset.antra!, Boolean(d.get('rodyti')));
+        await ctx.perpiesti();
+      });
+      forma(ctx, el, '[data-pakeitimas]', async (_, f, ats) => {
+        await ctx.p.atsakytiIPakeitima(b.id, f.dataset.pakeitimas!, ats === 'taip', Number(f.dataset.suma));
+        await ctx.perpiesti();
+        window.scrollTo(0, 0);
+      });
+      forma(ctx, el, '#sumoketa', async (d) => {
+        const s = skaitytiX100(tekstas(d, 'suma'));
+        if (s === null) throw new DalykineKlaida('Įrašykite sumą, pvz., 85,00.');
+        await ctx.p.nurodytiSumoketaSuma(b.id, s);
+        await ctx.perpiesti();
+      });
+      forma(ctx, el, '#komentaras', async (d) => {
+        await ctx.p.palikti(b.id, tekstas(d, 'tekstas'));
+        await ctx.perpiesti();
+      });
+      forma(ctx, el, '#atsaukti', async () => {
+        await ctx.p.atsaukti(b.id);
+        await ctx.perpiesti();
+      });
+      el.querySelector('#kalendorius')?.addEventListener('click', () =>
+        atsisiusti(`mechanikas-${b.automobilis.valstybinisNr}.ics`, ics([b], new Date()), 'text/calendar'));
+    },
+  };
+}
