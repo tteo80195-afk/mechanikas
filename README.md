@@ -146,6 +146,12 @@ npm run ekranai
 Įdiegimą ir veikimą be ryšio galima išbandyti tik su surinkta programa (`npm run build`, tada `npm run preview`)
 per `localhost` arba HTTPS.
 
+Vieno failo versija privačiai peržiūrai ribotame rėmelyje (be spausdinimo, atsisiuntimo ir darbo be ryšio):
+
+```bash
+npm run perziura
+```
+
 ## Sandara
 
 | Aplankas | Kas jame |

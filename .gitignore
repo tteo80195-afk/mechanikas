@@ -3,6 +3,7 @@ dist/
 e2e/ekranai/
 *.log
 dist-server/
+dist-perziura/
 *.db
 *.db-*
 kopijos/
