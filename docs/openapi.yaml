@@ -1,0 +1,300 @@
+openapi: 3.0.3
+info:
+  title: Mechanikas API
+  version: 0.1.0
+  description: |
+    Vietinis prototipo API (server/). Sumos – centais, kiekiai ir valandos – šimtosiomis (1,5 -> 150).
+    Klaidos: {"klaida": "..."}; 400 blogas JSON, 401 nėra rakto, 403 netinkamas raktas, 404 nerasta,
+    409 byla pakeista kitur, 413 per didelė užklausa, 422 pažeista taisyklė.
+
+    Webhook: POST su {"ivykis","bylaId","laikas"}. Antraštės X-Mechanikas-Timestamp ir
+    X-Mechanikas-Signature = "sha256=" + HMAC_SHA256(paslaptis, laikas + "." + kūnas) hex.
+    Įvykiai: byla.sukurta, byla.atsaukta, samata.patvirtinta, samata.nepasirinkta, pakeitimas.atsakytas,
+    antra_nuomone.prasoma, sumoketa.nurodyta, komentaras.paliktas. Pakartotinio siuntimo nėra.
+servers:
+  - url: http://127.0.0.1:8787
+components:
+  securitySchemes:
+    raktas: { type: http, scheme: bearer }
+  schemas:
+    Specializacija:
+      type: string
+      enum: [variklis, vaziuokle, stabdziai, elektra, diagnostika, evakuacija, padangos, kebulas, kita]
+    Eilute:
+      oneOf:
+        - type: object
+          required: [id, rusis, pavadinimas, daliesTipas, kiekisX100, vienetoKainaCt]
+          properties:
+            id: { type: string }
+            rusis: { type: string, enum: [dalis] }
+            pavadinimas: { type: string }
+            daliesTipas: { type: string, enum: [originali, analogas, naudota] }
+            kiekisX100: { type: integer, minimum: 1 }
+            vienetoKainaCt: { type: integer, minimum: 0 }
+        - type: object
+          required: [id, rusis, pavadinimas, valandosX100, ikainisCt]
+          properties:
+            id: { type: string }
+            rusis: { type: string, enum: [darbas] }
+            pavadinimas: { type: string }
+            valandosX100: { type: integer, minimum: 1 }
+            ikainisCt: { type: integer, minimum: 0 }
+paths:
+  /api/tiekejai:
+    get:
+      summary: "Tiekėjai abėcėlės tvarka su faktais iš užbaigtų darbų. Be rakto."
+      security: []
+      responses:
+        '200': { description: Gerai }
+  /api/tiekejai/{id}:
+    get:
+      summary: "Tiekėjo faktai, komentarai ir atsakymai. Be rakto."
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Gerai }
+  /api/bylos:
+    post:
+      summary: "Sukurti remonto bylą. Grąžina bylą ir klientoRaktas (rodomas tik kartą). Be rakto."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [klientas, automobilis, miestas, specializacija, aprasymas], properties: { klientas: { type: object, properties: { vardas: { type: string }, telefonas: { type: string } } }, automobilis: { type: object, properties: { valstybinisNr: { type: string }, marke: { type: string }, modelis: { type: string }, metai: { type: integer }, vin: { type: string } } }, miestas: { type: string }, specializacija: { $ref: '#/components/schemas/Specializacija' }, aprasymas: { type: string }, nuotraukos: { type: array, maxItems: 8, items: { type: string, description: "data:image/...;base64" } } } }
+      responses:
+        '200': { description: Gerai }
+  /api/lenta:
+    get:
+      summary: "Atviros užklausos pagal specializaciją ir atstumą, be kliento duomenų. Reikia serviso rakto."
+      security: [{ raktas: [] }]
+      responses:
+        '200': { description: Gerai }
+  /api/darbai:
+    get:
+      summary: "Tiekėjui patvirtinti darbai. Reikia serviso rakto."
+      security: [{ raktas: [] }]
+      responses:
+        '200': { description: Gerai }
+  /api/bylos/{id}:
+    get:
+      summary: "Byla. Vaizdas priklauso nuo rakto. Reikia serviso arba kliento rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Gerai }
+  /api/bylos/{id}/nuotraukos/{nuotraukaId}:
+    get:
+      summary: "Bylos nuotrauka. Reikia serviso arba kliento rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: nuotraukaId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Gerai }
+  /api/nuotraukos:
+    post:
+      summary: "Įkelti nuotrauką, grąžina id. Reikia serviso rakto."
+      security: [{ raktas: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [dataUrl], properties: { dataUrl: { type: string } } }
+      responses:
+        '200': { description: Gerai }
+  /api/bylos/{id}/samata:
+    post:
+      summary: "Pateikti ar pakeisti sąmatą. Reikia serviso rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [diagnoze, eilutes, galiojaIki, pabaigosData], properties: { diagnoze: { type: string }, eilutes: { type: array, items: { $ref: '#/components/schemas/Eilute' } }, galiojaIki: { type: string, format: date }, pabaigosData: { type: string, format: date } } }
+      responses:
+        '200': { description: Gerai }
+  /api/bylos/{id}/patvirtinimas:
+    post:
+      summary: "Patvirtinti sąmatą. sumaCt – suma, kurią klientas matė. Reikia bylos kliento rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [samataId, sumaCt], properties: { samataId: { type: string }, sumaCt: { type: integer, minimum: 0 } } }
+      responses:
+        '200': { description: Gerai }
+  /api/bylos/{id}/pakeitimai:
+    post:
+      summary: "Siūlyti pakeitimą (visas naujas eilučių sąrašas). Brangimui būtina nuotrauka. Reikia serviso rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [eilutes, pabaigosData], properties: { priezastis: { type: string }, eilutes: { type: array, items: { $ref: '#/components/schemas/Eilute' } }, pabaigosData: { type: string, format: date }, nuotraukos: { type: array, items: { type: string } } } }
+      responses:
+        '200': { description: Gerai }
+  /api/bylos/{id}/pakeitimai/{pakeitimasId}:
+    post:
+      summary: "Patvirtinti ar atmesti pakeitimą. Reikia bylos kliento rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: pakeitimasId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [patvirtinti, sumaCt], properties: { patvirtinti: { type: boolean }, sumaCt: { type: integer, minimum: 0 } } }
+      responses:
+        '200': { description: Gerai }
+  /api/bylos/{id}/irodymai:
+    post:
+      summary: "Pridėti įrodymus. Reikia serviso rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [], properties: { pries: { type: array, items: { type: string } }, po: { type: array, items: { type: string } }, rida: { type: integer, minimum: 0 }, senosDalys: { type: string, enum: [grazintos, negrazintos, netaikoma] }, daliuNumeriai: { type: object, additionalProperties: { type: string } } } }
+      responses:
+        '200': { description: Gerai }
+  /api/bylos/{id}/uzbaigimas:
+    post:
+      summary: "Užbaigti darbą. Reikia serviso rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [galutineSumaCt, garantija], properties: { galutineSumaCt: { type: integer, minimum: 0 }, garantija: { type: object, required: [dalimsMen, darbuiMen], properties: { dalimsMen: { type: integer }, darbuiMen: { type: integer }, kmRiba: { type: integer }, salygos: { type: string } } } } }
+      responses:
+        '200': { description: Gerai }
+  /api/bylos/{id}/sumoketa:
+    post:
+      summary: "Kliento nurodyta paprašyta suma. Reikia bylos kliento rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [sumaCt], properties: { sumaCt: { type: integer, minimum: 0 } } }
+      responses:
+        '200': { description: Gerai }
+  /api/bylos/{id}/komentaras:
+    post:
+      summary: "Komentaras po užbaigimo. Reikia bylos kliento rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [tekstas], properties: { tekstas: { type: string } } }
+      responses:
+        '200': { description: Gerai }
+  /api/bylos/{id}/atsakymas:
+    post:
+      summary: "Tiekėjo atsakymas. Reikia serviso rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [tekstas], properties: { tekstas: { type: string } } }
+      responses:
+        '200': { description: Gerai }
+  /api/bylos/{id}/atsaukimas:
+    post:
+      summary: "Atšaukti užklausą iki patvirtinimo. Reikia bylos kliento rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Gerai }
+  /api/bylos/{id}/antra-nuomone:
+    post:
+      summary: "Prašyti antros nuomonės. Reikia bylos kliento rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [samataId, rodytiSamata], properties: { samataId: { type: string }, rodytiSamata: { type: boolean } } }
+      responses:
+        '200': { description: Gerai }
+  /api/bylos/{id}/nuomone:
+    post:
+      summary: "Pateikti antrą nuomonę. Reikia serviso rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [tekstas], properties: { tekstas: { type: string } } }
+      responses:
+        '200': { description: Gerai }
+  /api/bylos/{id}/dalys:
+    post:
+      summary: "Dalių tiekėjo pasiūlymas. Reikia serviso rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [pavadinimas, daliesTipas, kainaCt], properties: { pavadinimas: { type: string }, daliesTipas: { type: string, enum: [originali, analogas, naudota] }, kainaCt: { type: integer, minimum: 0 }, daliesNumeris: { type: string } } }
+      responses:
+        '200': { description: Gerai }
+  /api/saskaitos.csv:
+    get:
+      summary: "Užbaigtų darbų eilutės apskaitai (CSV). Reikia serviso rakto."
+      security: [{ raktas: [] }]
+      responses:
+        '200': { description: Gerai }
+  /api/kalendorius.ics:
+    get:
+      summary: "Kalendorius (.ics). Reikia serviso arba kliento rakto."
+      security: [{ raktas: [] }]
+      responses:
+        '200': { description: Gerai }
+  /api/webhook:
+    put:
+      summary: "Nustatyti webhook. Grąžina parašo paslaptį. Reikia serviso rakto."
+      security: [{ raktas: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [url], properties: { url: { type: string } } }
+      responses:
+        '200': { description: Gerai }
+    delete:
+      summary: "Pašalinti webhook. Reikia serviso rakto."
+      security: [{ raktas: [] }]
+      responses:
+        '200': { description: Gerai }

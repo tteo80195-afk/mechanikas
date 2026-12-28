@@ -1,0 +1,405 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { Paslauga } from '../src/app/paslauga';
+import { VersijosKonfliktas } from '../src/data/saugykla';
+import { arPatikrinta, matoLentoje } from '../src/domain/atranka';
+import { sukurtiByla, type NaujaByla } from '../src/domain/byla';
+import { DalykineKlaida } from '../src/domain/pagalbines';
+import { SPECIALIZACIJOS, type Byla, type Tiekejas } from '../src/domain/tipai';
+import { saskaituCsv } from '../src/integrations/csv';
+import { ics } from '../src/integrations/ics';
+import * as iv from './ivestis';
+import { pranestiTiekejams, tikrintiWebhookUrl, type Ivykis } from './pranesimai';
+import type { SqliteSaugykla } from './sqlite';
+
+class ApiKlaida extends Error {
+  constructor(readonly kodas: number, pranesimas: string) {
+    super(pranesimas);
+  }
+}
+const nerasta = () => new ApiKlaida(404, 'Nerasta.');
+
+export interface Nustatymai {
+  saugykla: SqliteSaugykla;
+  laikrodis?: () => Date;
+  leistiVietiniusWebhook?: boolean;
+}
+
+interface Uzklausa {
+  p: Paslauga;
+  s: SqliteSaugykla;
+  dabar: Date;
+  params: string[];
+  kunas: iv.Objektas;
+  tiekejas?: Tiekejas;
+  klientoByla?: string;
+  nust: Nustatymai;
+}
+
+/** kas: viesas – be rakto; tiekejas – serviso raktas; klientas – bylos raktas; dalyvis – bet kuris iš jų. */
+type Prieiga = 'viesas' | 'tiekejas' | 'klientas' | 'dalyvis';
+
+interface Marsrutas {
+  metodas: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  kelias: string;
+  prieiga: Prieiga;
+  daryti(u: Uzklausa): Promise<unknown>;
+}
+
+class Failas {
+  constructor(readonly turinys: string, readonly tipas: string) {}
+}
+
+/* ---------- Ką kas mato ---------- */
+
+/** Darbų lentos vaizdas: be kliento, numerio, VIN ir kitų tiekėjų duomenų. */
+function anonimine(b: Byla, t: Tiekejas) {
+  const pirma = b.antraNuomone?.rodytiSamata ? b.samatos.find((s) => s.id === b.antraNuomone!.samataId) : undefined;
+  return {
+    id: b.id, sukurta: b.sukurta, demo: b.demo, busena: b.busena, miestas: b.miestas, specializacija: b.specializacija,
+    aprasymas: b.aprasymas, nuotraukos: b.nuotraukos,
+    automobilis: { marke: b.automobilis.marke, modelis: b.automobilis.modelis, metai: b.automobilis.metai },
+    samatos: b.samatos.filter((s) => s.tiekejasId === t.id),
+    antraNuomone: b.antraNuomone && {
+      samata: pirma && { diagnoze: pirma.diagnoze, eilutes: pirma.eilutes },
+    },
+  };
+}
+
+function tiekejoVaizdas(b: Byla, t: Tiekejas) {
+  if (b.patvirtinimas?.tiekejasId === t.id) {
+    return { ...b, samatos: b.samatos.filter((s) => s.tiekejasId === t.id), nuomones: [], antraNuomone: undefined };
+  }
+  const dalyvauja = b.busena === 'atvira' && b.samatos.some((s) => s.tiekejasId === t.id && s.busena === 'aktyvi');
+  if (dalyvauja || matoLentoje(b, t)) return anonimine(b, t);
+  throw nerasta();
+}
+
+async function matomaByla(u: Uzklausa, id: string) {
+  if (u.klientoByla !== undefined) {
+    if (u.klientoByla !== id) throw nerasta();
+    return u.p.byla(id);
+  }
+  const b = await u.s.byla(id);
+  if (!b) throw nerasta();
+  return tiekejoVaizdas(b, u.tiekejas!);
+}
+
+function nuotraukuIds(v: object): Set<string> {
+  const b = v as Partial<Byla>;
+  return new Set([
+    ...(b.nuotraukos ?? []), ...(b.irodymai?.pries ?? []), ...(b.irodymai?.po ?? []),
+    ...(b.pakeitimai ?? []).flatMap((p) => p.nuotraukos),
+  ]);
+}
+
+async function viesasTiekejas(u: Uzklausa, t: Tiekejas) {
+  return {
+    id: t.id, pavadinimas: t.pavadinimas, vaidmuo: t.vaidmuo, miestas: t.miestas, demo: t.demo,
+    patikrinta: arPatikrinta(t), faktai: await u.p.faktai(t.id),
+  };
+}
+
+/** Kliento raktas galioja tik savo bylai. */
+function klientui(u: Uzklausa): string {
+  const id = u.params[0]!;
+  if (u.klientoByla !== id) throw nerasta();
+  return id;
+}
+
+const pranesti = (u: Uzklausa, kam: Iterable<string>, ivykis: Ivykis, bylaId: string) =>
+  void pranestiTiekejams(u.s, kam, ivykis, bylaId, u.dabar);
+
+const siulusieji = (b: Byla) => b.samatos.filter((s) => s.busena !== 'pakeista').map((s) => s.tiekejasId);
+
+/** El. laiškai / SMS tik įrašomi į eilę – siuntėjo dar nėra. */
+function zinuteKlientui(u: Uzklausa, b: Byla, tema: string): void {
+  if (!b.klientas.telefonas) return;
+  u.s.iEile({ kanalas: 'sms', gavejas: b.klientas.telefonas, tema, tekstas: `Mechanikas: ${tema}. Byla ${b.id}.` }, u.dabar);
+}
+
+/** Tiekėjo veiksmo atsakymas – tik tai, ką tiekėjui leidžiama matyti. */
+const atsakymas = (u: Uzklausa, b: Byla) => tiekejoVaizdas(b, u.tiekejas!);
+
+/* ---------- Maršrutai ---------- */
+
+export const MARSRUTAI: Marsrutas[] = [
+  {
+    metodas: 'GET', kelias: '/api/tiekejai', prieiga: 'viesas',
+    daryti: async (u) => Promise.all((await u.p.tiekejai()).map((t) => viesasTiekejas(u, t))),
+  },
+  {
+    metodas: 'GET', kelias: '/api/tiekejai/{id}', prieiga: 'viesas',
+    async daryti(u) {
+      const t = (await u.p.tiekejai()).find((x) => x.id === u.params[0]);
+      if (!t) throw nerasta();
+      const komentarai = (await u.p.bylos())
+        .filter((b) => b.busena === 'uzbaigta' && b.patvirtinimas?.tiekejasId === t.id && b.atsiliepimas)
+        .map((b) => b.atsiliepimas);
+      return { ...(await viesasTiekejas(u, t)), komentarai };
+    },
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos', prieiga: 'viesas',
+    async daryti(u) {
+      const k = u.kunas;
+      const klientas = iv.objektas(k.klientas);
+      const a = iv.objektas(k.automobilis);
+      const n: NaujaByla = {
+        klientas: { vardas: iv.tekstas(klientas, 'vardas', 100), telefonas: iv.tekstas(klientas, 'telefonas', 30) },
+        automobilis: {
+          valstybinisNr: iv.tekstas(a, 'valstybinisNr', 15), marke: iv.tekstas(a, 'marke', 60),
+          modelis: iv.tekstas(a, 'modelis', 60), metai: iv.neprivalomas(a, 'metai'), vin: iv.tekstas(a, 'vin', 17),
+        },
+        miestas: iv.tekstas(k, 'miestas', 60),
+        specializacija: iv.viena(k, 'specializacija', SPECIALIZACIJOS),
+        aprasymas: iv.tekstas(k, 'aprasymas'),
+        nuotraukos: [],
+      };
+      const foto = iv.tekstai(k, 'nuotraukos', 8, 2_000_000);
+      sukurtiByla(n, u.dabar); // patikrina laukus prieš įrašant nuotraukas
+      for (const dataUrl of foto) n.nuotraukos.push(await u.p.nuotrauka(dataUrl));
+      const b = await u.p.sukurtiByla(n);
+      const tiekejai = (await u.p.tiekejai()).filter((t) => matoLentoje(b, t));
+      pranesti(u, tiekejai.map((t) => t.id), 'byla.sukurta', b.id);
+      return { byla: b, klientoRaktas: u.s.klientoRaktas(b.id) };
+    },
+  },
+  {
+    metodas: 'GET', kelias: '/api/lenta', prieiga: 'tiekejas',
+    daryti: async (u) => (await u.p.bylos()).filter((b) => matoLentoje(b, u.tiekejas!)).map((b) => anonimine(b, u.tiekejas!)),
+  },
+  {
+    metodas: 'GET', kelias: '/api/darbai', prieiga: 'tiekejas',
+    daryti: async (u) => (await u.p.bylos())
+      .filter((b) => b.patvirtinimas?.tiekejasId === u.tiekejas!.id).map((b) => tiekejoVaizdas(b, u.tiekejas!)),
+  },
+  {
+    metodas: 'GET', kelias: '/api/bylos/{id}', prieiga: 'dalyvis',
+    daryti: (u) => matomaByla(u, u.params[0]!),
+  },
+  {
+    metodas: 'GET', kelias: '/api/bylos/{id}/nuotraukos/{nuotraukaId}', prieiga: 'dalyvis',
+    async daryti(u) {
+      const [id, nid] = u.params as [string, string];
+      if (!nuotraukuIds(await matomaByla(u, id)).has(nid)) throw nerasta();
+      return u.s.nuotrauka(nid);
+    },
+  },
+  {
+    metodas: 'POST', kelias: '/api/nuotraukos', prieiga: 'tiekejas',
+    daryti: async (u) => ({ id: await u.p.nuotrauka(iv.tekstas(u.kunas, 'dataUrl', 2_000_000)) }),
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/samata', prieiga: 'tiekejas',
+    async daryti(u) {
+      const b = await u.p.pateiktiSamata(u.params[0]!, u.tiekejas!.id, {
+        diagnoze: iv.tekstas(u.kunas, 'diagnoze'), eilutes: iv.eilutes(u.kunas),
+        galiojaIki: iv.tekstas(u.kunas, 'galiojaIki', 10), pabaigosData: iv.tekstas(u.kunas, 'pabaigosData', 10),
+      });
+      zinuteKlientui(u, b, 'gauta sąmata');
+      return atsakymas(u, b);
+    },
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/patvirtinimas', prieiga: 'klientas',
+    async daryti(u) {
+      const b = await u.p.patvirtintiSamata(klientui(u), iv.tekstas(u.kunas, 'samataId', 64), iv.sveikas(u.kunas, 'sumaCt'));
+      pranesti(u, [b.patvirtinimas!.tiekejasId], 'samata.patvirtinta', b.id);
+      pranesti(u, siulusieji(b).filter((t) => t !== b.patvirtinimas!.tiekejasId), 'samata.nepasirinkta', b.id);
+      return b;
+    },
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/pakeitimai', prieiga: 'tiekejas',
+    async daryti(u) {
+      const b = await u.p.siulytiPakeitima(u.params[0]!, u.tiekejas!.id, {
+        priezastis: iv.tekstas(u.kunas, 'priezastis'), eilutes: iv.eilutes(u.kunas),
+        pabaigosData: iv.tekstas(u.kunas, 'pabaigosData', 10), nuotraukos: iv.tekstai(u.kunas, 'nuotraukos'),
+      });
+      if (b.pakeitimai.at(-1)!.busena === 'laukia') zinuteKlientui(u, b, 'reikia jūsų patvirtinimo');
+      return atsakymas(u, b);
+    },
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/pakeitimai/{pakeitimasId}', prieiga: 'klientas',
+    async daryti(u) {
+      const b = await u.p.atsakytiIPakeitima(
+        klientui(u), u.params[1]!, iv.loginis(u.kunas, 'patvirtinti'), iv.sveikas(u.kunas, 'sumaCt'));
+      pranesti(u, [b.patvirtinimas!.tiekejasId], 'pakeitimas.atsakytas', b.id);
+      return b;
+    },
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/irodymai', prieiga: 'tiekejas',
+    async daryti(u) {
+      const numeriai = iv.objektas(u.kunas.daliuNumeriai ?? {});
+      const b = await u.p.irasytiIrodymus(u.params[0]!, u.tiekejas!.id, {
+        pries: iv.tekstai(u.kunas, 'pries'), po: iv.tekstai(u.kunas, 'po'), rida: iv.neprivalomas(u.kunas, 'rida'),
+        senosDalys: u.kunas.senosDalys === undefined
+          ? undefined : iv.viena(u.kunas, 'senosDalys', ['grazintos', 'negrazintos', 'netaikoma'] as const),
+        daliuNumeriai: Object.fromEntries(Object.keys(numeriai).slice(0, 100).map((k) => [k, iv.tekstas(numeriai, k, 100)])),
+      });
+      return atsakymas(u, b);
+    },
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/uzbaigimas', prieiga: 'tiekejas',
+    async daryti(u) {
+      const g = iv.objektas(u.kunas.garantija);
+      const b = await u.p.uzbaigti(u.params[0]!, u.tiekejas!.id, {
+        galutineSumaCt: iv.sveikas(u.kunas, 'galutineSumaCt'),
+        garantija: {
+          dalimsMen: iv.sveikas(g, 'dalimsMen'), darbuiMen: iv.sveikas(g, 'darbuiMen'),
+          kmRiba: iv.neprivalomas(g, 'kmRiba'), salygos: iv.tekstas(g, 'salygos'),
+        },
+      });
+      zinuteKlientui(u, b, 'darbai užbaigti');
+      return atsakymas(u, b);
+    },
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/sumoketa', prieiga: 'klientas',
+    async daryti(u) {
+      const b = await u.p.nurodytiSumoketaSuma(klientui(u), iv.sveikas(u.kunas, 'sumaCt'));
+      pranesti(u, [b.patvirtinimas!.tiekejasId], 'sumoketa.nurodyta', b.id);
+      return b;
+    },
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/komentaras', prieiga: 'klientas',
+    async daryti(u) {
+      const b = await u.p.palikti(klientui(u), iv.tekstas(u.kunas, 'tekstas'));
+      pranesti(u, [b.patvirtinimas!.tiekejasId], 'komentaras.paliktas', b.id);
+      return b;
+    },
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/atsakymas', prieiga: 'tiekejas',
+    daryti: async (u) => atsakymas(u, await u.p.atsakyti(u.params[0]!, u.tiekejas!.id, iv.tekstas(u.kunas, 'tekstas'))),
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/atsaukimas', prieiga: 'klientas',
+    async daryti(u) {
+      const b = await u.p.atsaukti(klientui(u));
+      pranesti(u, siulusieji(b), 'byla.atsaukta', b.id);
+      return b;
+    },
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/antra-nuomone', prieiga: 'klientas',
+    async daryti(u) {
+      const b = await u.p.prasytiAntrosNuomones(
+        klientui(u), iv.tekstas(u.kunas, 'samataId', 64), iv.loginis(u.kunas, 'rodytiSamata'));
+      const pirma = b.samatos.find((s) => s.id === b.antraNuomone!.samataId)!.tiekejasId;
+      const kiti = (await u.p.tiekejai()).filter((t) => t.id !== pirma && matoLentoje(b, t));
+      pranesti(u, kiti.map((t) => t.id), 'antra_nuomone.prasoma', b.id);
+      return b;
+    },
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/nuomone', prieiga: 'tiekejas',
+    daryti: async (u) => atsakymas(u, await u.p.pateiktiNuomone(u.params[0]!, u.tiekejas!.id, iv.tekstas(u.kunas, 'tekstas'))),
+  },
+  {
+    metodas: 'POST', kelias: '/api/bylos/{id}/dalys', prieiga: 'tiekejas',
+    daryti: async (u) => atsakymas(u, await u.p.pasiulytiDali(u.params[0]!, u.tiekejas!.id, {
+      pavadinimas: iv.tekstas(u.kunas, 'pavadinimas', 200), daliesTipas: iv.viena(u.kunas, 'daliesTipas', iv.DALIES_TIPAI),
+      kainaCt: iv.sveikas(u.kunas, 'kainaCt'), daliesNumeris: iv.tekstas(u.kunas, 'daliesNumeris', 100),
+    })),
+  },
+  {
+    metodas: 'GET', kelias: '/api/saskaitos.csv', prieiga: 'tiekejas',
+    daryti: async (u) => new Failas(saskaituCsv(await u.p.bylos(), u.tiekejas!.id), 'text/csv; charset=utf-8'),
+  },
+  {
+    metodas: 'GET', kelias: '/api/kalendorius.ics', prieiga: 'dalyvis',
+    async daryti(u) {
+      const bylos = u.tiekejas
+        ? (await u.p.bylos()).filter((b) => b.patvirtinimas?.tiekejasId === u.tiekejas!.id)
+        : [await u.p.byla(u.klientoByla!)];
+      return new Failas(ics(bylos, u.dabar), 'text/calendar; charset=utf-8');
+    },
+  },
+  {
+    metodas: 'PUT', kelias: '/api/webhook', prieiga: 'tiekejas',
+    async daryti(u) {
+      const url = tikrintiWebhookUrl(iv.tekstas(u.kunas, 'url', 500), Boolean(u.nust.leistiVietiniusWebhook));
+      return { url, paslaptis: u.s.irasytiWebhook(u.tiekejas!.id, url) };
+    },
+  },
+  {
+    metodas: 'DELETE', kelias: '/api/webhook', prieiga: 'tiekejas',
+    async daryti(u) {
+      u.s.trintiWebhook(u.tiekejas!.id);
+      return {};
+    },
+  },
+];
+
+const SABLONAI = MARSRUTAI.map((m) => ({ m, r: new RegExp(`^${m.kelias.replace(/\./g, '\\.').replace(/\{\w+\}/g, '([\\w-]+)')}$`) }));
+
+async function skaitytiKuna(req: IncomingMessage): Promise<iv.Objektas> {
+  const dalys: Buffer[] = [];
+  let dydis = 0;
+  for await (const d of req) {
+    dydis += (d as Buffer).length;
+    if (dydis > 17_000_000) throw new ApiKlaida(413, 'Per didelė užklausa.');
+    dalys.push(d as Buffer);
+  }
+  if (!dydis) return {};
+  if (!req.headers['content-type']?.startsWith('application/json')) throw new ApiKlaida(415, 'Laukiama application/json.');
+  try {
+    return iv.objektas(JSON.parse(Buffer.concat(dalys).toString('utf8')));
+  } catch {
+    throw new ApiKlaida(400, 'Netinkamas JSON.');
+  }
+}
+
+function atsakyti(res: ServerResponse, kodas: number, kunas: unknown): void {
+  const failas = kunas instanceof Failas ? kunas : undefined;
+  res.writeHead(kodas, {
+    'Content-Type': failas?.tipas ?? 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(failas ? failas.turinys : JSON.stringify(kunas));
+}
+
+export function sukurtiServeri(nust: Nustatymai): Server {
+  const s = nust.saugykla;
+  const laikrodis = nust.laikrodis ?? (() => new Date());
+  const p = new Paslauga(s, laikrodis);
+
+  return createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url ?? '/', 'http://serveris');
+      const rasta = SABLONAI.find((x) => x.m.metodas === req.method && x.r.test(url.pathname));
+      if (!rasta) throw nerasta();
+
+      const raktas = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
+      const kas = raktas ? s.kieno(raktas) : undefined;
+      const tiekejas = kas && 'tiekejasId' in kas ? await p.tiekejas(kas.tiekejasId) : undefined;
+      const klientoByla = kas && 'bylaId' in kas ? kas.bylaId : undefined;
+      const { prieiga } = rasta.m;
+      if (prieiga !== 'viesas') {
+        if (!kas) throw new ApiKlaida(401, 'Reikia galiojančio rakto (Authorization: Bearer …).');
+        if ((prieiga === 'tiekejas' && !tiekejas) || (prieiga === 'klientas' && klientoByla === undefined)) {
+          throw new ApiKlaida(403, 'Šiam veiksmui reikia kito tipo rakto.');
+        }
+      }
+
+      const atsakas = await rasta.m.daryti({
+        p, s, nust, tiekejas, klientoByla, dabar: laikrodis(),
+        params: rasta.r.exec(url.pathname)!.slice(1),
+        kunas: req.method === 'GET' ? {} : await skaitytiKuna(req),
+      });
+      atsakyti(res, 200, atsakas);
+    } catch (e) {
+      if (e instanceof ApiKlaida) return atsakyti(res, e.kodas, { klaida: e.message });
+      if (e instanceof VersijosKonfliktas) return atsakyti(res, 409, { klaida: e.message });
+      if (e instanceof DalykineKlaida) return atsakyti(res, 422, { klaida: e.message });
+      console.error(e);
+      atsakyti(res, 500, { klaida: 'Serverio klaida.' });
+    }
+  });
+}
