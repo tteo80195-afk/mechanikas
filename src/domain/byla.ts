@@ -2,7 +2,7 @@ import { galiTeiktiSamata, matoLentoje, MIESTAI } from './atranka';
 import { arData, naujasId, patikrintiToną, reikia, vietineData } from './pagalbines';
 import { eurai, skirtumoTekstas, suma } from './pinigai';
 import type {
-  Byla, DaliesPasiulymas, Eilute, Garantija, Irodymai, SenosDalys, Specializacija, Tiekejas, ZurnaloIrasas,
+  Automobilis, Byla, DaliesPasiulymas, Eilute, Garantija, Irodymai, SenosDalys, Specializacija, Tiekejas, ZurnaloIrasas,
 } from './tipai';
 
 /*
@@ -20,7 +20,7 @@ function irasas(b: Byla, dabar: Date, kas: ZurnaloIrasas['kas'], tekstas: string
 
 export interface NaujaByla {
   klientas: { vardas: string; telefonas: string };
-  automobilis: { valstybinisNr: string; marke: string; modelis: string; metai?: number };
+  automobilis: Automobilis;
   miestas: string;
   specializacija: Specializacija;
   aprasymas: string;
@@ -33,9 +33,11 @@ export function sukurtiByla(n: NaujaByla, dabar: Date, demo = false): Byla {
   reikia(n.automobilis.marke.trim() && n.automobilis.modelis.trim(), 'Įrašykite automobilio markę ir modelį.');
   reikia(MIESTAI[n.miestas], 'Pasirinkite miestą.');
   reikia(n.aprasymas.trim(), 'Aprašykite gedimą.');
+  const vin = n.automobilis.vin?.trim().toUpperCase() || undefined;
+  reikia(!vin || /^[A-HJ-NPR-Z0-9]{17}$/.test(vin), 'VIN turi būti 17 simbolių (be raidžių I, O, Q) arba palikite tuščią.');
   const b: Byla = {
     ...n,
-    automobilis: { ...n.automobilis, valstybinisNr: normalizuotiNr(n.automobilis.valstybinisNr) },
+    automobilis: { ...n.automobilis, vin, valstybinisNr: normalizuotiNr(n.automobilis.valstybinisNr) },
     id: naujasId(),
     versija: 0,
     sukurta: dabar.toISOString(),

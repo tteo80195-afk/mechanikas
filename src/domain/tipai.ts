@@ -130,6 +130,7 @@ export interface Automobilis {
   marke: string;
   modelis: string;
   metai?: number;
+  vin?: string;
 }
 
 export interface Byla {
