@@ -1,8 +1,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { Paslauga } from '../src/app/paslauga';
 import { VersijosKonfliktas } from '../src/data/saugykla';
-import { arPatikrinta, matoLentoje } from '../src/domain/atranka';
-import { sukurtiByla, type NaujaByla } from '../src/domain/byla';
+import { arPatikrinta, galiTeiktiSamata, matoLentoje } from '../src/domain/atranka';
+import { faktai } from '../src/domain/faktai';
+import { bylosNuotraukos, sukurtiByla, type NaujaByla } from '../src/domain/byla';
 import { DalykineKlaida } from '../src/domain/pagalbines';
 import { SPECIALIZACIJOS, type Byla, type Tiekejas } from '../src/domain/tipai';
 import { saskaituCsv } from '../src/integrations/csv';
@@ -53,7 +54,9 @@ class Failas {
 
 /** Darbų lentos vaizdas: be kliento, numerio, VIN ir kitų tiekėjų duomenų. */
 function anonimine(b: Byla, t: Tiekejas) {
-  const pirma = b.antraNuomone?.rodytiSamata ? b.samatos.find((s) => s.id === b.antraNuomone!.samataId) : undefined;
+  // Kito tiekėjo sąmatą mato tik tas, kuris gali pateikti antrą nuomonę.
+  const pirma = galiTeiktiSamata(t.vaidmuo) && b.antraNuomone?.rodytiSamata
+    ? b.samatos.find((s) => s.id === b.antraNuomone!.samataId) : undefined;
   return {
     id: b.id, sukurta: b.sukurta, demo: b.demo, busena: b.busena, miestas: b.miestas, specializacija: b.specializacija,
     aprasymas: b.aprasymas, nuotraukos: b.nuotraukos,
@@ -99,18 +102,19 @@ async function matomaByla(u: Uzklausa, id: string) {
   return tiekejoVaizdas(b, u.tiekejas!);
 }
 
+/** Anoniminiame vaizde įrodymų nėra, todėl trūkstami laukai praleidžiami. */
 function nuotraukuIds(v: object): Set<string> {
   const b = v as Partial<Byla>;
-  return new Set([
-    ...(b.nuotraukos ?? []), ...(b.irodymai?.pries ?? []), ...(b.irodymai?.po ?? []),
-    ...(b.pakeitimai ?? []).flatMap((p) => p.nuotraukos),
-  ]);
+  return new Set(bylosNuotraukos({
+    nuotraukos: b.nuotraukos ?? [], irodymai: b.irodymai ?? { pries: [], po: [], daliuNumeriai: {} },
+    pakeitimai: b.pakeitimai ?? [],
+  } as unknown as Byla));
 }
 
-async function viesasTiekejas(u: Uzklausa, t: Tiekejas) {
+function viesasTiekejas(bylos: Byla[], t: Tiekejas) {
   return {
     id: t.id, pavadinimas: t.pavadinimas, vaidmuo: t.vaidmuo, miestas: t.miestas, demo: t.demo,
-    patikrinta: arPatikrinta(t), faktai: await u.p.faktai(t.id),
+    patikrinta: arPatikrinta(t), faktai: faktai(bylos, t.id),
   };
 }
 
@@ -140,17 +144,21 @@ const atsakymas = (u: Uzklausa, b: Byla) => tiekejoVaizdas(b, u.tiekejas!);
 export const MARSRUTAI: Marsrutas[] = [
   {
     metodas: 'GET', kelias: '/api/tiekejai', prieiga: 'viesas',
-    daryti: async (u) => Promise.all((await u.p.tiekejai()).map((t) => viesasTiekejas(u, t))),
+    async daryti(u) {
+      const bylos = await u.p.bylos();
+      return (await u.p.tiekejai()).map((t) => viesasTiekejas(bylos, t));
+    },
   },
   {
     metodas: 'GET', kelias: '/api/tiekejai/{id}', prieiga: 'viesas',
     async daryti(u) {
       const t = (await u.p.tiekejai()).find((x) => x.id === u.params[0]);
       if (!t) throw nerasta();
-      const komentarai = (await u.p.bylos())
+      const bylos = await u.p.bylos();
+      const komentarai = bylos
         .filter((b) => b.busena === 'uzbaigta' && b.patvirtinimas?.tiekejasId === t.id && b.atsiliepimas)
         .map((b) => b.atsiliepimas);
-      return { ...(await viesasTiekejas(u, t)), komentarai };
+      return { ...viesasTiekejas(bylos, t), komentarai };
     },
   },
   {
@@ -171,7 +179,8 @@ export const MARSRUTAI: Marsrutas[] = [
         nuotraukos: [],
       };
       const foto = iv.tekstai(k, 'nuotraukos', 8, 2_000_000);
-      sukurtiByla(n, u.dabar); // patikrina laukus prieš įrašant nuotraukas
+      sukurtiByla(n, u.dabar); // laukai ir visos nuotraukos patikrinami prieš ką nors įrašant
+      foto.forEach(Paslauga.tikrintiDataUrl);
       for (const dataUrl of foto) n.nuotraukos.push(await u.p.nuotrauka(dataUrl));
       const b = await u.p.sukurtiByla(n);
       const tiekejai = (await u.p.tiekejai()).filter((t) => matoLentoje(b, t));
@@ -387,6 +396,7 @@ export function sukurtiServeri(nust: Nustatymai): Server {
 
   return createServer(async (req, res) => {
     try {
+      if (!URL.canParse(req.url ?? '/', 'http://serveris')) throw nerasta();
       const url = new URL(req.url ?? '/', 'http://serveris');
       const rasta = SABLONAI.find((x) => x.m.metodas === req.method && x.r.test(url.pathname));
       if (!rasta) throw nerasta();

@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MARSRUTAI, sukurtiServeri } from '../server/api';
 import { parasas, tikrintiWebhookUrl } from '../server/pranesimai';
 import { SqliteSaugykla } from '../server/sqlite';
@@ -98,8 +98,9 @@ describe('API', () => {
     expect((await kviesti('POST', `${kelias}/pakeitimai/${pk.d.pakeitimai[0].id}`, klientas, { patvirtinti: true, sumaCt: 12500 })).kodas).toBe(200);
     expect((await kviesti('GET', `${kelias}/nuotraukos/${foto}`, klientas)).d.dataUrl).toBe(FOTO);
 
+    const naujaFoto = async () => (await kviesti('POST', '/api/nuotraukos', servisas, { dataUrl: FOTO })).d.id;
     expect((await kviesti('POST', `${kelias}/irodymai`, servisas, {
-      pries: [foto], po: [foto], rida: 5, senosDalys: 'grazintos', daliuNumeriai: { d: '1', x: '2' },
+      pries: [await naujaFoto()], po: [await naujaFoto()], rida: 5, senosDalys: 'grazintos', daliuNumeriai: { d: '1', x: '2' },
     })).kodas).toBe(200);
     expect((await kviesti('POST', `${kelias}/uzbaigimas`, servisas, {
       galutineSumaCt: 12500, garantija: { dalimsMen: 6, darbuiMen: 3, salygos: '' },
@@ -169,8 +170,56 @@ describe('API', () => {
     expect((await kviesti('POST', `/api/bylos/${b.byla.id}/atsaukimas`, a.klientoRaktas, {})).kodas).toBe(404);
   });
 
+  it('milžiniška suma atmetama ir nieko nesugadina', async () => {
+    const { d } = await kviesti('POST', '/api/bylos', undefined, naujaUzklausa);
+    const e = [dalis({ vienetoKainaCt: Number.MAX_SAFE_INTEGER })];
+    expect((await kviesti('POST', `/api/bylos/${d.byla.id}/samata`, servisas, { ...samataApi, eilutes: e })).kodas).toBe(422);
+    expect((await kviesti('GET', '/api/tiekejai')).kodas).toBe(200);
+    expect((await kviesti('GET', '/api/lenta', servisas)).kodas).toBe(200);
+  });
+
+  it('atmeta nematomus simbolius ir tuščią numerį', async () => {
+    const blogi = [
+      { aprasymas: '\u0000abc' }, { klientas: { vardas: '\u0000Jonas', telefonas: '' } }, { aprasymas: 'a\ud800' },
+      { automobilis: { valstybinisNr: '---', marke: 'M', modelis: 'N' } },
+    ];
+    for (const x of blogi) {
+      expect((await kviesti('POST', '/api/bylos', undefined, { ...naujaUzklausa, ...x })).kodas, JSON.stringify(x)).toBe(422);
+    }
+    expect((await kviesti('POST', '/api/bylos', undefined, { ...naujaUzklausa, aprasymas: 'Dvi\neilutės 🚗' })).kodas).toBe(200);
+  });
+
+  it('dalių tiekėjas nemato kito tiekėjo sąmatos, net prašant antros nuomonės', async () => {
+    const dalys = saugykla.tiekejoRaktas('demo-dalys');
+    const { d } = await kviesti('POST', '/api/bylos', undefined, naujaUzklausa);
+    const kelias = `/api/bylos/${d.byla.id}`;
+    const po = await kviesti('POST', `${kelias}/samata`, servisas, { ...samataApi, diagnoze: 'KONKURENTO-DIAGNOZE' });
+    await kviesti('POST', `${kelias}/antra-nuomone`, d.klientoRaktas, { samataId: po.d.samatos[0].id, rodytiSamata: true });
+    expect(JSON.stringify((await kviesti('GET', kelias, kitas)).d)).toContain('KONKURENTO-DIAGNOZE');
+    expect(JSON.stringify((await kviesti('GET', kelias, dalys)).d)).not.toContain('KONKURENTO-DIAGNOZE');
+    expect(JSON.stringify((await kviesti('GET', '/api/lenta', dalys)).d)).not.toContain('KONKURENTO-DIAGNOZE');
+  });
+
+  it('nepavykus sukurti bylos, nuotraukos neįrašomos', async () => {
+    const irasymai = vi.spyOn(saugykla, 'pridetiNuotrauka');
+    expect((await kviesti('POST', '/api/bylos', undefined, { ...naujaUzklausa, nuotraukos: [FOTO, 'blogas'] })).kodas).toBe(422);
+    expect(irasymai).not.toHaveBeenCalled();
+    irasymai.mockRestore();
+  });
+
+  it('viešas tiekėjų sąrašas bylas skaito vieną kartą', async () => {
+    const skaitymai = vi.spyOn(saugykla, 'bylos');
+    expect((await kviesti('GET', '/api/tiekejai')).kodas).toBe(200);
+    expect(skaitymai).toHaveBeenCalledTimes(1);
+    skaitymai.mockRestore();
+  });
+
+  it('keistas kelias – 404, ne 500', async () => {
+    expect((await kviesti('GET', '//')).kodas).toBe(404);
+  });
+
   it('gamyboje webhook tik į viešą https adresą', () => {
-    for (const u of ['http://example.com', 'https://127.0.0.1/x', 'https://localhost', 'https://[::1]/', 'https://2130706433/', 'https://db.internal', 'file:///etc/passwd']) {
+    for (const u of ['https://localhost./', 'https://db.internal./', 'https://printer.local./', 'http://example.com', 'https://127.0.0.1/x', 'https://localhost', 'https://[::1]/', 'https://2130706433/', 'https://db.internal', 'file:///etc/passwd']) {
       expect(() => tikrintiWebhookUrl(u, false), u).toThrow();
     }
     expect(tikrintiWebhookUrl('https://example.com/kabliukas', false)).toBe('https://example.com/kabliukas');

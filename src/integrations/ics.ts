@@ -1,4 +1,5 @@
 import { galiojanti } from '../domain/byla';
+import { vietineData } from '../domain/pagalbines';
 import type { Byla } from '../domain/tipai';
 
 /** iCalendar (RFC 5545): darbų laikotarpis ir garantijų pabaigos. */
@@ -49,7 +50,7 @@ export function bylosIvykiai(b: Byla): Ivykis[] {
   const rez: Ivykis[] = [];
   const g = galiojanti(b);
   if (b.busena === 'vykdoma' && g) {
-    const nuo = b.patvirtinimas!.laikas.slice(0, 10);
+    const nuo = vietineData(new Date(b.patvirtinimas!.laikas));
     rez.push({
       uid: `${b.id}-darbai`, nuo: nuo < g.pabaigosData ? nuo : g.pabaigosData, iki: g.pabaigosData,
       pavadinimas: `Remontas: ${auto}`, aprasymas: b.aprasymas,
@@ -57,7 +58,7 @@ export function bylosIvykiai(b: Byla): Ivykis[] {
   }
   const u = b.uzbaigimas;
   if (u) {
-    const nuo = u.laikas.slice(0, 10);
+    const nuo = vietineData(new Date(u.laikas));
     for (const [kas, men] of [['dalims', u.garantija.dalimsMen], ['darbui', u.garantija.darbuiMen]] as const) {
       if (!men) continue;
       const d = pridetiMenesius(nuo, men);

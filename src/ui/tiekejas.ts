@@ -68,6 +68,7 @@ export async function lentosByla(ctx: Ctx, id: string): Promise<Vaizdas> {
   const mano = b.samatos.find((s) => s.tiekejasId === t.id && s.busena === 'aktyvi');
   const pirma = b.antraNuomone && b.samatos.find((s) => s.id === b.antraNuomone!.samataId);
   const galiNuomone = b.antraNuomone && galiTeiktiSamata(t.vaidmuo) && pirma?.tiekejasId !== t.id;
+  const manoNuomone = b.nuomones.find((n) => n.tiekejasId === t.id && n.samataId === b.antraNuomone?.samataId);
   const siandien = vietineData(new Date());
   const poSavaites = vietineData(new Date(Date.now() + 7 * 864e5));
 
@@ -80,8 +81,9 @@ export async function lentosByla(ctx: Ctx, id: string): Promise<Vaizdas> {
       ${galiNuomone && html`<section class="korta svarbu"><h2>Klientas prašo antros nuomonės</h2>
         ${b.antraNuomone!.rodytiSamata && pirma ? html`<h3>Kito tiekėjo diagnozė</h3><p>${pirma.diagnoze}</p>${eiluciuSarasas(pirma.eilutes)}`
           : html`<p class="pastaba">Klientas pirmos sąmatos nerodo.</p>`}
-        <form id="nuomone"><label>Jūsų nuomonė (faktai, ką siūlytumėte patikrinti)<textarea name="tekstas" rows="4"></textarea></label>
-          <button class="mygtukas pilnas">Pateikti nuomonę</button></form></section>`}
+        ${manoNuomone ? html`<blockquote><small>Jūsų pateikta nuomonė</small>${manoNuomone.tekstas}</blockquote>`
+          : html`<form id="nuomone"><label>Jūsų nuomonė (faktai, ką siūlytumėte patikrinti)<textarea name="tekstas" rows="4"></textarea></label>
+          <button class="mygtukas pilnas">Pateikti nuomonę</button></form>`}</section>`}
 
       ${t.vaidmuo === 'dalys' ? html`<form id="dalis" class="korta"><h2>Pasiūlyti dalį</h2>
           <label>Pavadinimas<input name="pavadinimas"></label>

@@ -100,7 +100,9 @@ function pakeitimoKorta(p: Pakeitimas, pradineCt: number): Html {
 
 async function samatosKorta(ctx: Ctx, b: Byla, s: Samata, t: Tiekejas): Promise<Html> {
   const viso = suma(s.eilutes);
-  const negalioja = s.galiojaIki < vietineData(new Date());
+  const siandien = vietineData(new Date());
+  const negalioja = s.galiojaIki < siandien ? 'Sąmatos galiojimas baigėsi.'
+    : s.pabaigosData < siandien ? 'Žadėta pabaigos data jau praėjo – reikia atnaujintos sąmatos.' : '';
   return html`<section class="korta samata">
     <div class="eile"><div>${tiekejoVardas(t)}</div></div>
     ${faktaiTrumpai(await ctx.p.faktai(t.id))}
@@ -108,7 +110,7 @@ async function samatosKorta(ctx: Ctx, b: Byla, s: Samata, t: Tiekejas): Promise<
     ${eiluciuSarasas(s.eilutes)}
     <p class="pastaba">Galioja iki ${s.galiojaIki} · žada baigti iki ${s.pabaigosData}</p>
     ${b.busena === 'atvira' && s.busena === 'aktyvi' && (negalioja
-      ? html`<p class="klaida">Sąmatos galiojimas baigėsi.</p>`
+      ? html`<p class="klaida">${negalioja}</p>`
       : html`<form data-tvirtinti="${s.id}" data-suma="${viso}">
           <label class="varnele"><input type="checkbox" name="sutinku">Patvirtinu ${eurai(viso)} ir pabaigą iki ${s.pabaigosData}. Brangiau – tik man dar kartą patvirtinus.</label>
           <button class="mygtukas pilnas">Patvirtinti sąmatą</button>
@@ -150,7 +152,11 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
         : html`<p class="pastaba">Dar niekas nepateikė sąmatos. Ją gali pateikti tiekėjas iš skirtuko „Darbų lenta“.</p>`}`}
 
       ${b.antraNuomone && html`<section class="korta"><h2>Antra nuomonė</h2>
-        ${b.nuomones.length ? b.nuomones.map((n) => html`<div class="nuomone">${tiekejoVardas(tiekejai.get(n.tiekejasId)!)}<p>${n.tekstas}</p></div>`)
+        ${b.nuomones.length ? b.nuomones.map((n) => {
+          const apie = b.samatos.find((s) => s.id === n.samataId);
+          return html`<div class="nuomone">${tiekejoVardas(tiekejai.get(n.tiekejasId)!)}
+            ${apie && html`<small>Dėl ${tiekejai.get(apie.tiekejasId)?.pavadinimas} sąmatos</small>`}<p>${n.tekstas}</p></div>`;
+        })
           : html`<p class="pastaba">Paprašyta, atsakymų dar nėra.</p>`}</section>`}
 
       ${b.daliuPasiulymai.length > 0 && html`<section class="korta"><h2>Dalių pasiūlymai</h2>

@@ -82,6 +82,9 @@ CREATE TABLE IF NOT EXISTS pakeitimai (
   atsakyta TEXT
 );
 
+CREATE INDEX IF NOT EXISTS samatos_byla ON samatos (byla_id, eil_nr);
+CREATE INDEX IF NOT EXISTS pakeitimai_byla ON pakeitimai (byla_id, eil_nr);
+
 -- Sąmatos, patvirtinimo ir pakeitimų eilutės.
 CREATE TABLE IF NOT EXISTS eilutes (
   byla_id TEXT NOT NULL REFERENCES bylos(id) ON DELETE CASCADE,
@@ -97,6 +100,8 @@ CREATE TABLE IF NOT EXISTS eilutes (
   CHECK ((rusis = 'dalis') = (dalies_tipas IS NOT NULL)),
   PRIMARY KEY (savininkas, savininko_id, eil_nr)
 );
+
+CREATE INDEX IF NOT EXISTS eilutes_byla ON eilutes (byla_id);
 
 CREATE TABLE IF NOT EXISTS nuotraukos (
   id TEXT PRIMARY KEY,
@@ -145,7 +150,8 @@ CREATE TABLE IF NOT EXISTS nuomones (
   eil_nr INTEGER NOT NULL,
   tiekejas_id TEXT NOT NULL REFERENCES tiekejai(id),
   laikas TEXT NOT NULL,
-  tekstas TEXT NOT NULL
+  tekstas TEXT NOT NULL,
+  samata_id TEXT
 );
 
 CREATE TABLE IF NOT EXISTS daliu_pasiulymai (
@@ -159,6 +165,9 @@ CREATE TABLE IF NOT EXISTS daliu_pasiulymai (
   kaina_ct INTEGER NOT NULL CHECK (kaina_ct >= 0),
   dalies_numeris TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS nuomones_byla ON nuomones (byla_id, eil_nr);
+CREATE INDEX IF NOT EXISTS daliu_pasiulymai_byla ON daliu_pasiulymai (byla_id, eil_nr);
 
 CREATE TABLE IF NOT EXISTS atsiliepimai (
   byla_id TEXT PRIMARY KEY REFERENCES bylos(id) ON DELETE CASCADE,

@@ -2,6 +2,7 @@ import './style.css';
 import { Paslauga } from './app/paslauga';
 import { AtmintiesSaugykla } from './data/atmintis';
 import { uzpildytiDemo } from './data/demo';
+import { bylosNuotraukos } from './domain/byla';
 import { IndexedDbSaugykla } from './data/indexeddb';
 import type { Saugykla } from './data/saugykla';
 import { atsisiusti, ikeltiNuotraukas, type Ctx, type Vaizdas } from './ui/bendri';
@@ -94,9 +95,7 @@ async function paleisti(): Promise<void> {
     v.susieti?.(main);
     main.querySelector('#kopija')?.addEventListener('click', async () => {
       const bylos = await p.bylos();
-      const ids = new Set(bylos.flatMap((b) => [
-        ...b.nuotraukos, ...b.irodymai.pries, ...b.irodymai.po, ...b.pakeitimai.flatMap((x) => x.nuotraukos),
-      ]));
+      const ids = new Set(bylos.flatMap(bylosNuotraukos));
       const nuotraukos = await Promise.all([...ids].map((id) => saugykla.nuotrauka(id)));
       atsisiusti('mechanikas-kopija.json', JSON.stringify({ bylos, tiekejai: await p.tiekejai(), nuotraukos }), 'application/json');
     });

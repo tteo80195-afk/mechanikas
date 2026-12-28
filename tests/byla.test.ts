@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { arPatikrinta, atstumasKm, matoLentoje } from '../src/domain/atranka';
 import {
-  atsakyti, irasytiIrodymus, nurodytiSumoketaSuma, palikti, pasiulytiDali, pateiktiNuomone, pateiktiSamata,
-  prasytiAntrosNuomones, trukstaIrodymu, uzbaigti,
+  atsakyti, atsakytiIPakeitima, irasytiIrodymus, nurodytiSumoketaSuma, palikti, pasiulytiDali, patvirtintiSamata,
+  pateiktiNuomone, pateiktiSamata, prasytiAntrosNuomones, siulytiPakeitima, trukstaIrodymu, uzbaigti,
 } from '../src/domain/byla';
 import { faktai } from '../src/domain/faktai';
-import { DABAR, naujaByla, patvirtinta, samata, suIrodymais, suSamata, tiekejas } from './pagalba';
+import { DABAR, dalis, darbas, naujaByla, patvirtinta, samata, suIrodymais, suSamata, tiekejas } from './pagalba';
 
 const GARANTIJA = { dalimsMen: 6, darbuiMen: 3, salygos: '' };
 const baigti = (galutineSumaCt = 8500, dabar = DABAR) =>
@@ -62,8 +62,76 @@ describe('užbaigimas', () => {
     expect(b.zurnalas.at(-1)!.tekstas).toMatch(/viršija/);
   });
   it('laiku – iki žadėtos datos imtinai', () => {
-    expect(baigti(8500, new Date(2026, 0, 15, 23)).uzbaigimas!.laiku).toBe(true);
-    expect(baigti(8500, new Date(2026, 0, 16, 1)).uzbaigimas!.laiku).toBe(false);
+    expect(baigti(8500, new Date(Date.UTC(2026, 0, 15, 20))).uzbaigimas!.laiku).toBe(true);
+    expect(baigti(8500, new Date(Date.UTC(2026, 0, 16, 1))).uzbaigimas!.laiku).toBe(false);
+  });
+});
+
+describe('peržiūros radiniai', () => {
+  const vel = (diena: number, val = 12) => new Date(Date.UTC(2026, 0, diena, val));
+
+  it('negalima patvirtinti sąmatos, kurios žadėta data jau praėjusi', () => {
+    const b = suSamata();
+    expect(() => patvirtintiSamata(b, b.samatos[0]!.id, 8500, vel(18))).toThrow(/pabaigos data jau praėjo/);
+  });
+
+  it('pakeisti įrodymai lieka žurnale su sena ir nauja reikšme', () => {
+    const b = irasytiIrodymus(suIrodymais(), 't1', {
+      pries: [], po: [], rida: 9, senosDalys: 'netaikoma', daliuNumeriai: { d: 'CD-2' },
+    }, DABAR);
+    const z = b.zurnalas.map((x) => x.tekstas).join(' | ');
+    expect(z).toContain('150000 → 9');
+    expect(z).toContain('AB-1 → CD-2');
+    expect(z).toContain('Senos dalys: grąžintos → netaikoma');
+  });
+
+  it('patvirtinus kitą dalį toje pačioje eilutėje, senas numeris nebegalioja', () => {
+    let b = siulytiPakeitima(suIrodymais(), 't1', {
+      priezastis: 'Kita dalis', eilutes: [dalis({ pavadinimas: 'Diskas', daliesTipas: 'originali' }), darbas()],
+      pabaigosData: '2026-01-15', nuotraukos: ['f9'],
+    }, DABAR);
+    expect(b.irodymai.daliuNumeriai.d).toBe('AB-1');
+    b = atsakytiIPakeitima(b, b.pakeitimai[0]!.id, true, 8500, DABAR);
+    expect(trukstaIrodymu(b)).toEqual(['dalies numerio: Diskas']);
+  });
+
+  it('eilutės id „constructor“ neapeina dalies numerio', () => {
+    let b = suSamata();
+    b = pateiktiSamata(b, tiekejas(), samata([dalis({ id: 'constructor' })]), DABAR);
+    b = patvirtintiSamata(b, b.samatos[1]!.id, 4000, DABAR);
+    expect(trukstaIrodymu(b).join()).toContain('dalies numerio');
+  });
+
+  it('diena skaičiuojama Lietuvos laiku, ne serverio', () => {
+    // 2026-01-15 22:30 UTC = sausio 16 d. 00:30 Vilniuje
+    expect(baigti(8500, new Date(Date.UTC(2026, 0, 15, 22, 30))).uzbaigimas!.laiku).toBe(false);
+    expect(baigti(8500, new Date(Date.UTC(2026, 0, 15, 21, 30))).uzbaigimas!.laiku).toBe(true);
+  });
+
+  it('antra nuomonė susieta su sąmata; vienas tiekėjas – viena nuomonė apie ją', () => {
+    let b = suSamata();
+    b = prasytiAntrosNuomones(b, b.samatos[0]!.id, false, DABAR);
+    b = pateiktiNuomone(b, tiekejas({ id: 't2' }), 'Verta patikrinti.', DABAR);
+    expect(b.nuomones[0]!.samataId).toBe(b.samatos[0]!.id);
+    expect(() => pateiktiNuomone(b, tiekejas({ id: 't2' }), 'Dar', DABAR)).toThrow(/jau pateikėte/);
+  });
+});
+
+describe('ribos', () => {
+  it.each([
+    ['milžiniška kaina', [dalis({ vienetoKainaCt: Number.MAX_SAFE_INTEGER })]],
+    ['milžiniškas kiekis', [dalis({ kiekisX100: 10_000_000 })]],
+    ['per daug eilučių', Array.from({ length: 101 }, (_, i) => dalis({ id: `d${i}` }))],
+    ['eilutės id su nematomu simboliu', [dalis({ id: 'a\u00001' })]],
+  ])('atmeta: %s', (_, eilutes) => {
+    expect(() => pateiktiSamata(naujaByla(), tiekejas(), samata(eilutes), DABAR)).toThrow();
+  });
+
+  it('riboja galutinę sumą, garantiją, ridą ir kliento sumą', () => {
+    expect(() => baigti(Number.MAX_SAFE_INTEGER)).toThrow(/suma/);
+    expect(() => uzbaigti(suIrodymais(), 't1', { galutineSumaCt: 1, garantija: { ...GARANTIJA, dalimsMen: 4_000_000 } }, DABAR)).toThrow(/Garantij/);
+    expect(() => nurodytiSumoketaSuma(baigti(), 2 ** 53 - 1, DABAR)).toThrow(/suma/);
+    expect(() => irasytiIrodymus(patvirtinta(), 't1', { pries: [], po: [], rida: 1e12, daliuNumeriai: {} }, DABAR)).toThrow(/rida/);
   });
 });
 

@@ -116,10 +116,10 @@ try {
   await eiti(`#/lenta/byla/${id}`);
   await kaip('demo-mobilus');
   await tekstas('Kito tiekėjo diagnozė');
-  assert.ok(!(await page.locator('#nuomone').locator('..').innerText()).includes('Pavyzdys'));
+  assert.ok(!(await page.locator('#nuomone').locator('..').innerText()).includes('Pavyzdys'), 'pirmo serviso pavadinimas nerodomas');
   await page.locator('#nuomone textarea').fill('Siūlyčiau prieš keičiant išmatuoti diskų storį.');
   await mygtukas('Pateikti nuomonę').click();
-  await page.locator('#nuomone textarea').waitFor();
+  await tekstas('Jūsų pateikta nuomonė');
   await kaip('demo-dalys');
   await page.locator('#dalis [name=pavadinimas]').fill('Stabdžių diskas');
   await page.locator('#dalis [name=tipas]').selectOption('naudota');

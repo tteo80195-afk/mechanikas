@@ -9,9 +9,13 @@ export function naujasId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+const VILNIUS = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Vilnius', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+/** Kalendorinė diena Lietuvoje (YYYY-MM-DD), kad ir kur veiktų serveris. */
 export function vietineData(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return VILNIUS.format(d);
 }
 
 export function arData(t: string): boolean {

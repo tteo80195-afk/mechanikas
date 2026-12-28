@@ -10,9 +10,13 @@ export function objektas(v: unknown): Objektas {
   return v as Objektas;
 }
 
+/** SQLite nukerta tekstą ties NUL ir pakeičia nepilnas simbolių poras, todėl tokių nepriimame. */
+const NETINKAMI = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]|\p{Cs}/u;
+
 export function tekstas(o: Objektas, k: string, max = 4000): string {
   const v = o[k] ?? '';
   reikia(typeof v === 'string' && v.length <= max, `Laukas „${k}“: laukiama teksto iki ${max} ženklų.`);
+  reikia(!NETINKAMI.test(v), `Laukas „${k}“: tekste yra netinkamų simbolių.`);
   return v.trim();
 }
 
@@ -40,7 +44,7 @@ export function sarasas(o: Objektas, k: string, max: number): unknown[] {
 
 export function tekstai(o: Objektas, k: string, max = 8, ilgis = 100): string[] {
   return sarasas(o, k, max).map((v) => {
-    reikia(typeof v === 'string' && v.length <= ilgis, `Laukas „${k}“: netinkama reikšmė.`);
+    reikia(typeof v === 'string' && v.length <= ilgis && !NETINKAMI.test(v), `Laukas „${k}“: netinkama reikšmė.`);
     return v;
   });
 }

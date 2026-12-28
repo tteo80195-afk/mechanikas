@@ -17,7 +17,7 @@ export function tikrintiWebhookUrl(url: string, leistiVietinius: boolean): strin
   } catch {
     throw new DalykineKlaida('Netinkamas adresas.');
   }
-  const host = u.hostname.replace(/^\[|\]$/g, '');
+  const host = u.hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '');
   const vietinis = isIP(host) !== 0 || host === 'localhost' || !host.includes('.') || /\.(local|internal|localhost)$/.test(host);
   if (!leistiVietinius && (u.protocol !== 'https:' || vietinis)) {
     throw new DalykineKlaida('Webhook adresas turi būti viešas https:// adresas su domeno vardu.');

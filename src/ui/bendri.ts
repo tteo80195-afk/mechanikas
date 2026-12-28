@@ -2,7 +2,7 @@ import type { Paslauga } from '../app/paslauga';
 import { arPatikrinta } from '../domain/atranka';
 import { galiojanti } from '../domain/byla';
 import type { Faktai } from '../domain/faktai';
-import { DalykineKlaida } from '../domain/pagalbines';
+import { DalykineKlaida, vietineData } from '../domain/pagalbines';
 import { eilutesSuma, eurai, skaicius, skirtumoTekstas, suma } from '../domain/pinigai';
 import type { Byla, DaliesTipas, Eilute, Specializacija, Tiekejas, Vaidmuo } from '../domain/tipai';
 import { html, type Html } from './html';
@@ -37,7 +37,7 @@ export const DALIES_TIPAS: Record<DaliesTipas, string> = {
 };
 export const SENOS_DALYS = { grazintos: 'Grąžintos klientui', negrazintos: 'Negrąžintos', netaikoma: 'Netaikoma (dalys nekeistos)' };
 
-export const data = (t: string) => t.slice(0, 10);
+export const data = (t: string) => vietineData(new Date(t));
 export const laikas = (t: string) =>
   new Date(t).toLocaleString('lt-LT', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -59,13 +59,14 @@ export function tiekejoVardas(t: Tiekejas): Html {
 export function faktaiTrumpai(f: Faktai): Html {
   if (!f.uzbaigta) return html`<p class="pastaba">Dar nėra užbaigtų darbų.</p>`;
   return html`<p class="pastaba">Užbaigta: ${f.uzbaigta} · neviršijo patvirtintos sumos: ${f.nevirsijoPatvirtintos} iš ${f.uzbaigta}
-    · baigta laiku: ${f.laiku} iš ${f.uzbaigta}</p>`;
+    · baigta laiku: ${f.laiku} iš ${f.uzbaigta}
+    ${f.klientasNurodeDaugiau > 0 ? ` · klientas nurodė, kad paprašė daugiau: ${f.klientasNurodeDaugiau}` : ''}</p>`;
 }
 
 export function eiluciuSarasas(eilutes: Eilute[], numeriai: Record<string, string> = {}): Html {
   return html`<ul class="eilutes">${eilutes.map((e) => html`<li>
     <div><strong>${e.pavadinimas}</strong><small>${e.rusis === 'dalis'
-      ? html`${DALIES_TIPAS[e.daliesTipas]} · ${skaicius(e.kiekisX100)} × ${eurai(e.vienetoKainaCt)}${numeriai[e.id] ? html` · nr. ${numeriai[e.id]}` : ''}`
+      ? html`${DALIES_TIPAS[e.daliesTipas]} · ${skaicius(e.kiekisX100)} × ${eurai(e.vienetoKainaCt)}${Object.hasOwn(numeriai, e.id) ? html` · nr. ${numeriai[e.id]}` : ''}`
       : html`darbas · ${skaicius(e.valandosX100)} val. × ${eurai(e.ikainisCt)}`}</small></div>
     <span class="suma">${eurai(eilutesSuma(e))}</span></li>`)}
     <li class="viso"><div>Iš viso</div><span class="suma">${eurai(suma(eilutes))}</span></li></ul>`;

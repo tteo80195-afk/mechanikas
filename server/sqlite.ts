@@ -18,6 +18,8 @@ export class SqliteSaugykla implements Saugykla {
 
   constructor(kelias = ':memory:') {
     this.db = new DatabaseSync(kelias);
+    // Jei bazę tuo metu rašo CLI komanda, palaukiama, o ne iškart metama klaida.
+    this.db.exec('PRAGMA busy_timeout = 5000');
     this.db.exec(schema);
     this.atnaujintiSchema();
   }
@@ -26,6 +28,9 @@ export class SqliteSaugykla implements Saugykla {
   private atnaujintiSchema(): void {
     if (!this.visi('PRAGMA table_info(zurnalas)').some((s) => s.name === 'mato_tiekejas')) {
       this.db.exec('ALTER TABLE zurnalas ADD COLUMN mato_tiekejas TEXT');
+    }
+    if (!this.visi('PRAGMA table_info(nuomones)').some((s) => s.name === 'samata_id')) {
+      this.db.exec('ALTER TABLE nuomones ADD COLUMN samata_id TEXT');
     }
   }
 
@@ -160,7 +165,7 @@ export class SqliteSaugykla implements Saugykla {
       antraNuomone: r.antra_samata_id
         ? { samataId: r.antra_samata_id, laikas: r.antra_laikas, rodytiSamata: Boolean(r.antra_rodyti) }
         : undefined,
-      nuomones: pagal('nuomones').map((n) => ({ id: n.id, tiekejasId: n.tiekejas_id, laikas: n.laikas, tekstas: n.tekstas })),
+      nuomones: pagal('nuomones').map((n) => be({ id: n.id, tiekejasId: n.tiekejas_id, samataId: n.samata_id, laikas: n.laikas, tekstas: n.tekstas })),
       daliuPasiulymai: pagal('daliu_pasiulymai').map((d) => ({
         id: d.id, tiekejasId: d.tiekejas_id, laikas: d.laikas, pavadinimas: d.pavadinimas, daliesTipas: d.dalies_tipas,
         kainaCt: d.kaina_ct, daliesNumeris: d.dalies_numeris,
@@ -252,7 +257,7 @@ export class SqliteSaugykla implements Saugykla {
       });
     }
     b.nuomones.forEach((x, n) => this.iterpti('nuomones', {
-      id: x.id, byla_id: id, eil_nr: n, tiekejas_id: x.tiekejasId, laikas: x.laikas, tekstas: x.tekstas,
+      id: x.id, byla_id: id, eil_nr: n, tiekejas_id: x.tiekejasId, samata_id: x.samataId ?? null, laikas: x.laikas, tekstas: x.tekstas,
     }));
     b.daliuPasiulymai.forEach((d, n) => this.iterpti('daliu_pasiulymai', {
       id: d.id, byla_id: id, eil_nr: n, tiekejas_id: d.tiekejasId, laikas: d.laikas, pavadinimas: d.pavadinimas,

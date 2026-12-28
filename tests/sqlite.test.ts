@@ -87,6 +87,11 @@ describe('SQLite saugykla', () => {
     rmSync(aplankas, { recursive: true });
   });
 
+  it('laukia užrakintos bazės, o ne iškart meta klaidą', () => {
+    const s = new SqliteSaugykla();
+    expect(s['db'].prepare('PRAGMA busy_timeout').get()).toEqual({ timeout: 5000 });
+  });
+
   it('raktai saugomi tik kaip santraukos', async () => {
     const { s } = await paruosti();
     const raktas = s.tiekejoRaktas('demo-servisas');

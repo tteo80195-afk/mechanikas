@@ -3,7 +3,7 @@ import { Paslauga } from '../src/app/paslauga';
 import { AtmintiesSaugykla } from '../src/data/atmintis';
 import { uzpildytiDemo } from '../src/data/demo';
 import { VersijosKonfliktas } from '../src/data/saugykla';
-import { DABAR, naujaByla, samata } from './pagalba';
+import { DABAR, dalis, darbas, naujaByla, samata } from './pagalba';
 
 async function paslauga() {
   const s = new AtmintiesSaugykla();
@@ -35,15 +35,34 @@ describe('paslauga ir saugykla', () => {
     let b = await p.pateiktiSamata(uzklausa!.id, 'demo-servisas', samata());
     b = await p.patvirtintiSamata(b.id, b.samatos[0]!.id, 8500);
     await expect(p.irasytiIrodymus(b.id, 'demo-servisas', { pries: ['nera'], po: [], daliuNumeriai: {} })).rejects.toThrow(/nerasta/);
-    const foto = await p.nuotrauka('data:image/png;base64,AAAA');
+    const foto = () => p.nuotrauka('data:image/png;base64,AAAA');
+    const [pries, po] = [await foto(), await foto()];
+    // Viena nuotrauka negali būti keli įrodymai.
+    await expect(p.irasytiIrodymus(b.id, 'demo-servisas', { pries: [pries], po: [pries], daliuNumeriai: {} })).rejects.toThrow(/jau panaudota/);
     b = await p.irasytiIrodymus(b.id, 'demo-servisas', {
-      pries: [foto], po: [foto], rida: 1, senosDalys: 'netaikoma', daliuNumeriai: { d: 'nėra' },
+      pries: [pries], po: [po], rida: 1, senosDalys: 'netaikoma', daliuNumeriai: { d: 'nėra' },
     });
     b = await p.uzbaigti(b.id, 'demo-servisas', {
       galutineSumaCt: 8500, garantija: { dalimsMen: 0, darbuiMen: 0, salygos: '' },
     });
     expect(b.busena).toBe('uzbaigta');
     expect((await p.faktai('demo-servisas')).nevirsijoPatvirtintos).toBe(1);
+  });
+
+  it('kitos bylos ar kliento nuotrauka netinka kaip įrodymas', async () => {
+    const p = await paslauga();
+    const klientoFoto = await p.nuotrauka('data:image/png;base64,AAAA');
+    let b = await p.sukurtiByla({
+      klientas: { vardas: 'T', telefonas: '' }, automobilis: { valstybinisNr: 'A1', marke: 'M', modelis: 'M' },
+      miestas: 'Kaunas', specializacija: 'stabdziai', aprasymas: 'x', nuotraukos: [klientoFoto],
+    });
+    b = await p.pateiktiSamata(b.id, 'demo-servisas', samata());
+    b = await p.patvirtintiSamata(b.id, b.samatos[0]!.id, 8500);
+    await expect(p.irasytiIrodymus(b.id, 'demo-servisas', { pries: [klientoFoto], po: [], daliuNumeriai: {} }))
+      .rejects.toThrow(/jau panaudota/);
+    await expect(p.siulytiPakeitima(b.id, 'demo-servisas', {
+      priezastis: 'x', eilutes: [dalis({ vienetoKainaCt: 9000 }), darbas()], pabaigosData: '2026-01-15', nuotraukos: [klientoFoto],
+    })).rejects.toThrow(/jau panaudota/);
   });
 
   it('priima tik nuotraukų data URL', async () => {

@@ -38,8 +38,10 @@ describe('sąmatos patvirtinimas', () => {
   it('negalioja pasibaigus terminui, bet galioja paskutinę dieną', () => {
     const b = suSamata();
     const id = b.samatos[0]!.id;
-    expect(() => patvirtintiSamata(b, id, 8500, new Date(2026, 0, 21, 0, 1))).toThrow(/galiojimas/);
-    expect(patvirtintiSamata(b, id, 8500, new Date(2026, 0, 20, 23, 59)).busena).toBe('vykdoma');
+    // Paskutinė diena pagal Lietuvos laiką (žiemą UTC+2); pabaigos data čia vėlesnė už galiojimą.
+    b.samatos[0]!.pabaigosData = '2026-01-25';
+    expect(() => patvirtintiSamata(b, id, 8500, new Date(Date.UTC(2026, 0, 20, 22, 1)))).toThrow(/galiojimas/);
+    expect(patvirtintiSamata(b, id, 8500, new Date(Date.UTC(2026, 0, 20, 21, 59))).busena).toBe('vykdoma');
   });
 
   it('antrą kartą patvirtinti ar atšaukti negalima', () => {

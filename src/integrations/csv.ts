@@ -1,4 +1,5 @@
 import { galiojanti } from '../domain/byla';
+import { vietineData } from '../domain/pagalbines';
 import { eilutesSuma, skaicius } from '../domain/pinigai';
 import type { Byla } from '../domain/tipai';
 
@@ -23,7 +24,7 @@ export function saskaituCsv(bylos: Byla[], tiekejasId: string): string {
     const u = b.uzbaigimas;
     const g = galiojanti(b);
     if (!u || !g || b.patvirtinimas!.tiekejasId !== tiekejasId) continue;
-    const pradzia = [b.id, u.laikas.slice(0, 10), b.automobilis.valstybinisNr, b.klientas.vardas];
+    const pradzia = [b.id, vietineData(new Date(u.laikas)), b.automobilis.valstybinisNr, b.klientas.vardas];
     for (const e of g.eilutes) {
       const [kiekis, kaina, rusis] = e.rusis === 'dalis'
         ? [e.kiekisX100, e.vienetoKainaCt, `dalis (${e.daliesTipas})`]

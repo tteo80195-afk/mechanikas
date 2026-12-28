@@ -100,6 +100,8 @@ export interface Uzbaigimas {
 export interface Nuomone {
   id: string;
   tiekejasId: string;
+  /** Dėl kurios sąmatos pateikta. */
+  samataId?: string;
   laikas: string;
   tekstas: string;
 }

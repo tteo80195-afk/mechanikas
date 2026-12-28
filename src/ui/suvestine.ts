@@ -60,7 +60,10 @@ export async function suvestine(ctx: Ctx, id: string, kaipTiekejas = false): Pro
         <p>Garantija dalims ${u.garantija.dalimsMen} mėn., darbui ${u.garantija.darbuiMen} mėn.${u.garantija.kmRiba ? `, iki ${u.garantija.kmRiba} km` : ''} ${u.garantija.salygos}</p>`}
       ${kitos.length > 0 && html`<h2>Kitos sąmatos</h2><ul>${kitos.map((s) =>
         html`<li>${data(s.sukurta)} ${vardas(s.tiekejasId)}: ${eurai(suma(s.eilutes))} (${s.busena}) — ${s.diagnoze}</li>`)}</ul>`}
-      ${nuomones.length > 0 && html`<h2>Antros nuomonės</h2>${nuomones.map((n) => html`<p><b>${vardas(n.tiekejasId)}</b>: ${n.tekstas}</p>`)}`}
+      ${nuomones.length > 0 && html`<h2>Antros nuomonės</h2>${nuomones.map((n) => {
+        const apie = b.samatos.find((s) => s.id === n.samataId);
+        return html`<p><b>${vardas(n.tiekejasId)}</b>${apie ? ` (dėl ${vardas(apie.tiekejasId)} sąmatos)` : ''}: ${n.tekstas}</p>`;
+      })}`}
       ${b.atsiliepimas && html`<h2>Komentaras ir atsakymas</h2><p><b>Klientas:</b> ${b.atsiliepimas.tekstas || '—'}</p><p><b>Tiekėjas:</b> ${b.atsiliepimas.atsakymas?.tekstas ?? '—'}</p>`}
       ${!kaipTiekejas && html`<h2>Žurnalas</h2>${zurnalas(b)}`}
     </article>`,
