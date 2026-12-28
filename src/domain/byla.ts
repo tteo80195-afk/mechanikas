@@ -11,7 +11,7 @@ import type {
  * kad vėliau jas būtų galima perkelti į serverį.
  */
 
-function kopija(b: Byla): Byla {
+export function kopija(b: Byla): Byla {
   return structuredClone(b);
 }
 
@@ -483,6 +483,8 @@ function yraKlientoDuomenu(b: Byla, tekstas: string): boolean {
 
 export function atsakyti(byla: Byla, tiekejasId: string, tekstas: string, dabar: Date): Byla {
   reikia(byla.busena === 'uzbaigta' && byla.patvirtinimas?.tiekejasId === tiekejasId, 'Atsakyti gali tik darbą atlikęs tiekėjas.');
+  // Nuasmenintoje byloje nebėra su kuo palyginti, ar atsakyme neatskleidžiami kliento duomenys.
+  reikia(!byla.nuasmeninta, 'Kliento duomenys ištrinti – atsakyti nebegalima.');
   reikia(tekstas.trim(), 'Įrašykite atsakymą.');
   patikrintiToną(tekstas);
   reikia(!yraKlientoDuomenu(byla, tekstas),

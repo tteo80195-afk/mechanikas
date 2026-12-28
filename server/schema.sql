@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS tiekejo_specializacijos (
 );
 
 CREATE TABLE IF NOT EXISTS bylos (
+  nuasmeninta TEXT, -- kada kliento prašymu ištrinti asmens duomenys
   id TEXT PRIMARY KEY,
   versija INTEGER NOT NULL,
   sukurta TEXT NOT NULL,

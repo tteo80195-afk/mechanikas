@@ -1,6 +1,7 @@
 import './style.css';
 import { Paslauga } from './app/paslauga';
 import { AtmintiesSaugykla } from './data/atmintis';
+import type { Atkuriama } from './data/atsargine';
 import { uzpildytiDemo } from './data/demo';
 import { bylosNuotraukos } from './domain/byla';
 import { IndexedDbSaugykla } from './data/indexeddb';
@@ -38,6 +39,7 @@ async function paleisti(): Promise<void> {
   const serveryje = localStorage.getItem(REZIMAS) === 'serveris' ? new ServerioPaslauga(localStorage) : undefined;
   let saugykla: Saugykla | undefined;
   let vietine: Paslauga | undefined;
+  let kopijos: Atkuriama | undefined;
   let laikina = false;
   if (!serveryje) {
     try {
@@ -46,6 +48,7 @@ async function paleisti(): Promise<void> {
       saugykla = new AtmintiesSaugykla();
       laikina = true;
     }
+    kopijos = saugykla as Saugykla & Atkuriama;
     // Pilna saugykla neturi sustabdyti programos – esamas bylas vis tiek galima peržiūrėti.
     await uzpildytiDemo(saugykla, new Date()).catch((e) => console.warn(e.message));
     vietine = new Paslauga(saugykla);
@@ -62,6 +65,7 @@ async function paleisti(): Promise<void> {
   const ctx: Ctx = {
     p,
     serveris: serveryje,
+    kopijos,
     eiti: (h) => { location.hash = h; },
     perpiesti: (svarus) => piesti(false, svarus),
     leistiKartoti: () => { siuntimas.laikas = -Infinity; },

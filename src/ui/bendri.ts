@@ -1,4 +1,5 @@
 import type { Komandos } from '../app/komandos';
+import type { Atkuriama } from '../data/atsargine';
 import type { ServerioPaslauga } from '../data/serveris';
 import { arPatikrinta } from '../domain/atranka';
 import { arGalioja, galiojanti } from '../domain/byla';
@@ -12,6 +13,8 @@ export interface Ctx {
   p: Komandos;
   /** Yra tik serverio režime. */
   serveris?: ServerioPaslauga;
+  /** Yra tik naršyklės režime: visų duomenų kopija ir atkūrimas. */
+  kopijos?: Atkuriama;
   eiti(hash: string): void;
   /** svarus – nepalikti formose įvestų duomenų (pvz., pakeitus tiekėją). */
   perpiesti(svarus?: boolean): Promise<void>;

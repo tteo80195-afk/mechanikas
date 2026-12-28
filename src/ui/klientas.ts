@@ -1,5 +1,6 @@
 import { MIESTAI } from '../domain/atranka';
-import { galiojanti, normalizuotiNr, sukurtiByla, vertintiPakeitima } from '../domain/byla';
+import { iKopija, skaitytiKopija } from '../data/atsargine';
+import { bylosNuotraukos, galiojanti, normalizuotiNr, sukurtiByla, vertintiPakeitima } from '../domain/byla';
 import { DalykineKlaida, vietineData } from '../domain/pagalbines';
 import { eurai, skaitytiX100, skirtumoTekstas, suma } from '../domain/pinigai';
 import type { Byla, Pakeitimas, Samata, Specializacija, Tiekejas } from '../domain/tipai';
@@ -29,8 +30,33 @@ export async function pradzia(ctx: Ctx): Promise<Vaizdas> {
     turinys: html`
       <a class="mygtukas pilnas" href="#/klientas/naujas">Aprašyti gedimą</a>
       ${bylos.length ? bylos.map(korta) : html`<p class="pastaba">Bylų dar nėra.</p>`}
+      ${ctx.kopijos && html`<details class="korta"><summary>Atsarginė kopija</summary>
+        <p class="pastaba">Duomenys yra tik šioje naršyklėje: ją išvalius ar pametus telefoną, jie dingsta. Kopijos faile yra
+          vardai, telefonai, numeriai ir nuotraukos – laikykite jį saugiai.</p>
+        <button type="button" class="mygtukas pilnas antrinis" id="kopija">Atsisiųsti kopiją</button>
+        <form id="atkurti"><label>Atkurti iš kopijos failo<input type="file" name="failas" accept="application/json,.json"></label>
+          <label class="varnele"><input type="checkbox" name="supratau">Supratau: visi dabartiniai duomenys šioje naršyklėje bus pakeisti kopijos duomenimis.</label>
+          <button class="mygtukas pilnas antrinis">Atkurti</button></form>
+      </details>`}
       <p class="pastaba"><a href="#/">Kaip tai veikia</a></p>
       <p class="pastaba"><a href="#/serveris">${ctx.serveris ? 'Serverio nustatymai ir raktai' : 'Vietinis serveris (bandymams)'}</a></p>`,
+    susieti(el) {
+      const kopijos = ctx.kopijos;
+      if (!kopijos) return;
+      el.querySelector('#kopija')!.addEventListener('click', async () => {
+        const dabar = new Date();
+        atsisiusti(`mechanikas-kopija-${vietineData(dabar)}.json`, iKopija(await kopijos.viskas(), dabar), 'application/json');
+      });
+      forma(ctx, el, '#atkurti', async (d) => {
+        const failas = d.get('failas');
+        if (!(failas instanceof File) || !failas.size) throw new DalykineKlaida('Pasirinkite kopijos failą.');
+        if (!d.get('supratau')) throw new DalykineKlaida('Pažymėkite, kad suprantate, jog duomenys bus pakeisti.');
+        if (failas.size > 200_000_000) throw new DalykineKlaida('Failas per didelis.');
+        await kopijos.pakeistiViska(skaitytiKopija(await failas.text()));
+        await ctx.perpiesti(true);
+        ctx.pranesti('Duomenys atkurti.');
+      });
+    },
   };
 }
 
@@ -128,6 +154,12 @@ async function samatosKorta(ctx: Ctx, b: Byla, s: Samata, t: Tiekejas): Promise<
 
 export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
   const b = await ctx.p.byla(id, 'klientas');
+  if (b.nuasmeninta) {
+    return {
+      skirtukas: 'klientas', antraste: 'Duomenys ištrinti', atgal: '#/klientas',
+      turinys: html`<p>Šios bylos asmens duomenys ištrinti ${data(b.nuasmeninta)}.</p>`,
+    };
+  }
   const raktas = ctx.serveris?.klientoRaktai()[b.id];
   const tiekejai = new Map((await ctx.p.tiekejai()).map((t) => [t.id, t]));
   const g = galiojanti(b);
@@ -213,7 +245,20 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
       ${raktas && html`<details class="korta"><summary>Bylos raktas</summary>
         <p class="pastaba">Juo šią bylą atidarysite kitame įrenginyje. Niekam jo nesiųskite – su juo galima patvirtinti sumas.</p>
         <label>Raktas<input readonly value="${raktas}" spellcheck="false"></label></details>`}
-      <details class="korta"><summary>Bylos žurnalas</summary>${zurnalas(b)}</details>`,
+      <details class="korta"><summary>Bylos žurnalas</summary>${zurnalas(b)}</details>
+      <details class="korta"><summary>Mano duomenys</summary>
+        <button type="button" class="mygtukas pilnas antrinis" id="eksportas">Atsisiųsti bylos duomenis</button>
+        <p class="pastaba">Faile – viskas, kas yra byloje, su nuotraukomis (JSON).</p>
+        ${b.busena === 'vykdoma' ? html`<p class="pastaba">Darbas dar vykdomas. Ištrinti duomenis galėsite jį užbaigus.</p>`
+          : html`<form id="istrinti">
+            <p>${b.busena === 'uzbaigta'
+              ? 'Bus ištrinti jūsų vardas, telefonas, numeris, VIN, aprašymai, komentarai ir nuotraukos. Sumos ir datos liks – iš jų skaičiuojami serviso faktai.'
+              : 'Bus ištrinta visa byla su nuotraukomis ir gautomis sąmatomis.'}
+              Po to šios bylos ginčui ar garantijai panaudoti nebegalėsite – pirma atsisiųskite kopiją.</p>
+            <label class="varnele"><input type="checkbox" name="supratau">Supratau, kad atkurti nebus galima.</label>
+            <button class="mygtukas pilnas pavojus">${b.busena === 'uzbaigta' ? 'Ištrinti mano asmens duomenis' : 'Ištrinti bylą'}</button>
+          </form>`}
+      </details>`,
 
     susieti(el) {
       forma(ctx, el, '[data-tvirtinti]', async (d, f) => {
@@ -246,6 +291,24 @@ export async function bylosVaizdas(ctx: Ctx, id: string): Promise<Vaizdas> {
         if (!confirm('Atšaukti užklausą? Atkurti jos nebus galima.')) return;
         await ctx.p.atsaukti(b.id);
         await ctx.perpiesti();
+      });
+      el.querySelector('#eksportas')!.addEventListener('click', async () => {
+        try {
+          const nuotraukos = await Promise.all(bylosNuotraukos(b).map((n) => ctx.p.nuotraukaPagalId(n)));
+          atsisiusti(`mechanikas-byla-${b.id}.json`, JSON.stringify({
+            sukurta: new Date().toISOString(), byla: b, nuotraukos,
+            tiekejai: [...new Set(b.samatos.map((s) => s.tiekejasId))].map((t) => ({ id: t, pavadinimas: tiekejai.get(t)?.pavadinimas })),
+          }, null, 2), 'application/json');
+        } catch (e) {
+          ctx.pranesti(e instanceof Error ? e.message : String(e));
+        }
+      });
+      forma(ctx, el, '#istrinti', async (d) => {
+        if (!d.get('supratau')) throw new DalykineKlaida('Pažymėkite, kad suprantate, jog atkurti nebus galima.');
+        const budas = await ctx.p.istrintiDuomenis(b.id);
+        // Perėjimas išvalo pranešimus, todėl rodoma jau kitame vaizde.
+        addEventListener('hashchange', () => ctx.pranesti(budas === 'istrinti' ? 'Byla ištrinta.' : 'Asmens duomenys ištrinti.'), { once: true });
+        ctx.eiti('#/klientas');
       });
       el.querySelector('#kalendorius')?.addEventListener('click', () =>
         atsisiusti(`mechanikas-${b.automobilis.valstybinisNr}.ics`, ics([b], new Date()), 'text/calendar'));

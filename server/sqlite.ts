@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { VersijosKonfliktas, type Saugykla } from '../src/data/saugykla';
+import { bylosNuotraukos } from '../src/domain/byla';
 import type { Byla, Eilute, Nuotrauka, Tiekejas } from '../src/domain/tipai';
 import type { Pranesimas } from '../src/integrations/sasajos';
 import schema from './schema.sql?raw';
@@ -42,6 +43,8 @@ export class SqliteSaugykla implements Saugykla {
     this.db = new DatabaseSync(kelias);
     // Jei bazę tuo metu rašo CLI komanda, palaukiama, o ne iškart metama klaida.
     this.db.exec('PRAGMA busy_timeout = 5000');
+    // Ištrinti asmens duomenys perrašomi, o ne lieka laisvuose failo puslapiuose.
+    this.db.exec('PRAGMA secure_delete = ON');
     this.db.exec(schema);
     this.atnaujintiSchema();
   }
@@ -53,6 +56,7 @@ export class SqliteSaugykla implements Saugykla {
     }
     this.pridetiStulpelius('nuomones', ['samata_id']);
     this.pridetiStulpelius('webhookai', ['raktas']);
+    this.pridetiStulpelius('bylos', ['nuasmeninta']);
     this.pridetiStulpelius('api_raktai', ['galioja_iki', 'atsauktas']);
     this.pridetiStulpelius('kliento_raktai', ['sukurta', 'galioja_iki', 'atsauktas']);
   }
@@ -150,6 +154,58 @@ export class SqliteSaugykla implements Saugykla {
     this.run('INSERT OR IGNORE INTO nuotraukos (id,data_url,ikelta) VALUES (?,?,?)', n.id, n.dataUrl, n.ikelta);
   }
 
+  /* ---------- Kliento duomenų trynimas ---------- */
+
+  /**
+   * Žurnalas ir nuotraukos saugomi nuo keitimo trigeriais. Kliento prašymu trinant, trigeriai nuimami
+   * ir atstatomi toje pačioje transakcijoje, todėl kiti jų išjungtų nemato.
+   */
+  private trinant(f: () => void): void {
+    this.atomiskai(() => {
+      const trigeriai = this.visi(
+        "SELECT name, sql FROM sqlite_master WHERE type='trigger' AND name IN ('zurnalas_netrinamas','nuotraukos_netrinamos')");
+      for (const t of trigeriai) this.db.exec(`DROP TRIGGER ${t.name}`);
+      f();
+      for (const t of trigeriai) this.db.exec(t.sql);
+    });
+  }
+
+  private pamirsti(bylaId: string): void {
+    this.run('DELETE FROM kliento_raktai WHERE byla_id=?', bylaId);
+    this.run('DELETE FROM pranesimai WHERE instr(tekstas, ?) > 0', `Byla ${bylaId}.`);
+  }
+
+  private trintiNuotraukas(ids: string[]): void {
+    for (const id of ids) this.run('DELETE FROM nuotraukos WHERE id=?', id);
+  }
+
+  private tikrintiVersija(id: string, versija: number): void {
+    if ((this.vienas('SELECT versija FROM bylos WHERE id=?', id)?.versija ?? 0) !== versija) throw new VersijosKonfliktas();
+  }
+
+  async trintiByla(byla: Byla): Promise<void> {
+    this.trinant(() => {
+      this.tikrintiVersija(byla.id, byla.versija);
+      this.pamirsti(byla.id);
+      this.run('DELETE FROM zurnalas WHERE byla_id=?', byla.id);
+      this.run('DELETE FROM bylos_nuotraukos WHERE byla_id=?', byla.id);
+      this.run('DELETE FROM bylos WHERE id=?', byla.id);
+      this.trintiNuotraukas(bylosNuotraukos(byla));
+    });
+  }
+
+  async nuasmenintiByla(byla: Byla, trinamos: string[]): Promise<Byla> {
+    const nauja = { ...byla, versija: byla.versija + 1 };
+    this.trinant(() => {
+      this.tikrintiVersija(byla.id, byla.versija);
+      this.pamirsti(byla.id);
+      this.run('DELETE FROM zurnalas WHERE byla_id=?', byla.id);
+      this.irasyti(nauja, byla.versija);
+      this.trintiNuotraukas(trinamos);
+    });
+    return nauja;
+  }
+
   /* ---------- Bylos ---------- */
 
   async bylos(): Promise<Byla[]> {
@@ -179,7 +235,7 @@ export class SqliteSaugykla implements Saugykla {
     const a = this.vienas('SELECT * FROM atsiliepimai WHERE byla_id=?', id);
 
     return be<Byla>({
-      id, versija: r.versija, sukurta: r.sukurta, demo: Boolean(r.demo),
+      id, versija: r.versija, sukurta: r.sukurta, demo: Boolean(r.demo), nuasmeninta: r.nuasmeninta,
       klientas: { vardas: r.kliento_vardas, telefonas: r.kliento_telefonas },
       automobilis: be({ valstybinisNr: r.valstybinis_nr, marke: r.marke, modelis: r.modelis, metai: r.metai, vin: r.vin }),
       miestas: r.miestas, specializacija: r.specializacija, aprasymas: r.aprasymas, busena: r.busena,
@@ -236,7 +292,7 @@ export class SqliteSaugykla implements Saugykla {
 
     const { automobilis: a, irodymai: i, antraNuomone: an } = b;
     const eilute: Eil = {
-      id, versija: b.versija, sukurta: b.sukurta, demo: Number(b.demo), kliento_vardas: b.klientas.vardas,
+      id, versija: b.versija, sukurta: b.sukurta, demo: Number(b.demo), nuasmeninta: b.nuasmeninta ?? null, kliento_vardas: b.klientas.vardas,
       kliento_telefonas: b.klientas.telefonas, valstybinis_nr: a.valstybinisNr, marke: a.marke, modelis: a.modelis,
       metai: a.metai, vin: a.vin, miestas: b.miestas, specializacija: b.specializacija, aprasymas: b.aprasymas,
       busena: b.busena, rida: i.rida, senos_dalys: i.senosDalys, antra_samata_id: an?.samataId, antra_laikas: an?.laikas,

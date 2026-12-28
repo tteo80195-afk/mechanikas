@@ -16,5 +16,5 @@ export type Komandos = Pick<
   | 'klientoBylos' | 'lentosBylos' | 'tiekejoBylos' | 'byla' | 'tiekejai' | 'tiekejas' | 'faktai' | 'komentarai'
   | 'nuotrauka' | 'nuotraukaPagalId' | 'sukurtiByla' | 'pateiktiSamata' | 'patvirtintiSamata' | 'siulytiPakeitima'
   | 'atsakytiIPakeitima' | 'irasytiIrodymus' | 'uzbaigti' | 'nurodytiSumoketaSuma' | 'atsaukti'
-  | 'prasytiAntrosNuomones' | 'pateiktiNuomone' | 'pasiulytiDali' | 'palikti' | 'atsakyti' | 'registruotiTiekeja'
+  | 'prasytiAntrosNuomones' | 'pateiktiNuomone' | 'pasiulytiDali' | 'palikti' | 'atsakyti' | 'registruotiTiekeja' | 'istrintiDuomenis'
 >;

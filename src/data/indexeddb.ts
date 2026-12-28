@@ -1,5 +1,7 @@
+import { bylosNuotraukos } from '../domain/byla';
 import { DalykineKlaida } from '../domain/pagalbines';
 import type { Byla, Nuotrauka, Tiekejas } from '../domain/tipai';
+import type { Atkuriama, Duomenys } from './atsargine';
 import { VersijosKonfliktas, type Saugykla } from './saugykla';
 
 type Lentele = 'bylos' | 'tiekejai' | 'nuotraukos';
@@ -21,7 +23,7 @@ function baigta(tx: IDBTransaction): Promise<void> {
   });
 }
 
-export class IndexedDbSaugykla implements Saugykla {
+export class IndexedDbSaugykla implements Saugykla, Atkuriama {
   private constructor(private db: IDBDatabase) {}
 
   static async atidaryti(vardas = 'mechanikas'): Promise<IndexedDbSaugykla> {
@@ -44,21 +46,49 @@ export class IndexedDbSaugykla implements Saugykla {
     return laukti(f(this.db.transaction(l).objectStore(l)));
   }
 
+  /** Viena transakcija: kopija nuosekli net jei kitas skirtukas tuo metu rašo. */
+  async viskas(): Promise<Duomenys> {
+    const tx = this.db.transaction(['tiekejai', 'bylos', 'nuotraukos']);
+    const [tiekejai, bylos, nuotraukos] = await Promise.all(
+      (['tiekejai', 'bylos', 'nuotraukos'] as const).map((l) => laukti(tx.objectStore(l).getAll())));
+    return { tiekejai: tiekejai!, bylos: bylos!, nuotraukos: nuotraukos! };
+  }
+  async pakeistiViska(d: Duomenys) {
+    const tx = this.db.transaction(['tiekejai', 'bylos', 'nuotraukos'], 'readwrite');
+    for (const l of ['tiekejai', 'bylos', 'nuotraukos'] as const) {
+      const s = tx.objectStore(l);
+      s.clear();
+      for (const x of d[l]) s.put(x);
+    }
+    await baigta(tx);
+  }
   bylos() {
     return this.skaityti<Byla[]>('bylos', (s) => s.getAll());
   }
   byla(id: string) {
     return this.skaityti<Byla | undefined>('bylos', (s) => s.get(id));
   }
-  async issaugotiByla(byla: Byla) {
-    const tx = this.db.transaction('bylos', 'readwrite');
+  /** Versijos patikra ir pakeitimas – vienoje transakcijoje. */
+  private async keisti(byla: Byla, trinamos: string[], trintiPacia = false) {
+    const tx = this.db.transaction(trinamos.length ? ['bylos', 'nuotraukos'] : ['bylos'], 'readwrite');
     const s = tx.objectStore('bylos');
     const esama = await laukti<Byla | undefined>(s.get(byla.id));
     if ((esama?.versija ?? 0) !== byla.versija) throw new VersijosKonfliktas();
     const nauja = { ...byla, versija: byla.versija + 1 };
-    s.put(nauja);
+    if (trintiPacia) s.delete(byla.id);
+    else s.put(nauja);
+    for (const id of trinamos) tx.objectStore('nuotraukos').delete(id);
     await baigta(tx);
     return nauja;
+  }
+  issaugotiByla(byla: Byla) {
+    return this.keisti(byla, []);
+  }
+  async trintiByla(byla: Byla) {
+    await this.keisti(byla, bylosNuotraukos(byla), true);
+  }
+  nuasmenintiByla(byla: Byla, trinamos: string[]) {
+    return this.keisti(byla, trinamos);
   }
   tiekejai() {
     return this.skaityti<Tiekejas[]>('tiekejai', (s) => s.getAll());

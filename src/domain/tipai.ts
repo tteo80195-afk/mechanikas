@@ -144,6 +144,8 @@ export interface Byla {
   versija: number;
   sukurta: string;
   demo: boolean;
+  /** Kada kliento prašymu ištrinti jo asmens duomenys (lieka tik sumos ir datos). */
+  nuasmeninta?: string;
   klientas: { vardas: string; telefonas: string };
   automobilis: Automobilis;
   miestas: string;

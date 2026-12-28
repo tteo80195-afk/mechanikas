@@ -13,8 +13,12 @@ export interface Saugykla {
   tiekejai(): Promise<Tiekejas[]>;
   issaugotiTiekeja(t: Tiekejas): Promise<void>;
   nuotrauka(id: string): Promise<Nuotrauka | undefined>;
-  /** Nuotraukos nekeičiamos ir netrinamos – tai įrodymai. */
+  /** Nuotraukos – įrodymai: nekeičiamos ir trinamos tik kartu su kliento duomenimis. */
   pridetiNuotrauka(n: Nuotrauka): Promise<void>;
+  /** Kliento prašymu ištrina visą bylą ir jos nuotraukas. Versija tikrinama kaip įrašant. */
+  trintiByla(byla: Byla): Promise<void>;
+  /** Pakeičia bylą nuasmeninta (ir jos žurnalą) bei ištrina nurodytas nuotraukas. */
+  nuasmenintiByla(byla: Byla, trinamosNuotraukos: string[]): Promise<Byla>;
 }
 
 export class VersijosKonfliktas extends PasenesVaizdas {

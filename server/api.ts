@@ -198,6 +198,13 @@ export const MARSRUTAI: Marsrutas[] = [
     },
   },
   {
+    // Kliento prašymu: nesutarta byla ištrinama, užbaigta – nuasmeninama, vykdomos trinti negalima.
+    metodas: 'DELETE', kelias: '/api/bylos/{id}', prieiga: 'klientas',
+    async daryti(u) {
+      return { budas: await u.p.istrintiDuomenis(klientui(u)) };
+    },
+  },
+  {
     metodas: 'GET', kelias: '/api/lenta', prieiga: 'tiekejas',
     daryti: async (u) => (await u.p.bylos()).filter((b) => matoLentoje(b, u.tiekejas!)).map((b) => anonimine(b, u.tiekejas!)),
   },

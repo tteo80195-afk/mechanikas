@@ -81,6 +81,7 @@ Atkūrimas: sustabdykite serverį ir nurodykite kopiją, pvz. `MECHANIKAS_DB=kop
 Serveris klauso tik `127.0.0.1`; viešai jo nestatykite, kol neatlikta tai, kas surašyta [docs/KO_REIKIA.md](docs/KO_REIKIA.md).
 
 API ir webhook aprašas – [docs/INTEGRACIJOS.md](docs/INTEGRACIJOS.md).
+Kliento duomenų eksportas, trynimas ir saugojimas – [docs/DUOMENYS.md](docs/DUOMENYS.md).
 
 ## Patikros
 

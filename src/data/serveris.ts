@@ -1,3 +1,4 @@
+import type { TrynimoBudas } from '../domain/duomenys';
 import type { Kaip, Komandos, Komentaras } from '../app/komandos';
 import { Paslauga } from '../app/paslauga';
 import { bylosNuotraukos, type NaujaByla, type NaujaSamata, type NaujasPakeitimas, type NaujiIrodymai, type Uzbaigti } from '../domain/byla';
@@ -234,6 +235,13 @@ export class ServerioPaslauga implements Komandos {
   }
   atsaukti(bylaId: string) {
     return this.siusti('klientas', bylaId, 'atsaukimas', {});
+  }
+  async istrintiDuomenis(bylaId: string): Promise<TrynimoBudas> {
+    const { budas } = await this.kviesti('DELETE', `/api/bylos/${bylaId}`, this.raktas('klientas', bylaId));
+    // Raktas serveryje nebegalioja – nebelaikomas ir šioje naršyklėje.
+    const { [bylaId]: _, ...like } = this.klientoRaktai();
+    this.atm.setItem(BYLU, JSON.stringify(like));
+    return budas as TrynimoBudas;
   }
   prasytiAntrosNuomones(bylaId: string, samataId: string, rodytiSamata: boolean) {
     return this.siusti('klientas', bylaId, 'antra-nuomone', { samataId, rodytiSamata });

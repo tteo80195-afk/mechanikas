@@ -93,6 +93,13 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         '200': { description: Gerai }
+    delete:
+      summary: "Kliento duomenys: nesutarta byla ištrinama, užbaigta – nuasmeninama, vykdomos trinti negalima (409). Reikia kliento rakto."
+      security: [{ raktas: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: "{ budas: istrinti | nuasmeninti }" }
   /api/bylos/{id}/nuotraukos/{nuotraukaId}:
     get:
       summary: "Bylos nuotrauka. Reikia serviso arba kliento rakto."

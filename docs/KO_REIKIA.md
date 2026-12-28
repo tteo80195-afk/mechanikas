@@ -53,3 +53,10 @@ Sąrašas – [PLANAS.md](../PLANAS.md#patikrinti-prieš-paleidžiant-teisiniai-
 7. **Raktų galiojimo terminai** – dabar tiekėjo raktas galioja 365 d., bylos raktas 730 d. (garantija gali būti ilgesnė). Nuspręskite, ar tiek tinka ir kaip klientas gautų naują raktą (dabar išduoda tik administratorius komanda).
 8. **Užklausų ribos** (600/min, 20 blogų raktų/min, 30 naujų bylų/val. vienam IP) parinktos bandymams. Už tarpininko ar bendro tinklo visi turės tą patį IP – prieš viešą paleidimą reikia nurodyti patikimą tarpininką.
 
+## Kliento duomenys (žr. DUOMENYS.md)
+
+- [ ] **Jūsų sprendimas:** saugojimo terminai ir ar trinti automatiškai.
+- [ ] **Jūsų sprendimas:** ką palikti nuasmenintoje užbaigtoje byloje (dabar – eilutės, sumos, datos, rida, garantija).
+- [ ] *Patikrinti su teisininku:* BDAR teisė reikalauti ištrinti, kai byla reikalinga ginčui ar buhalterijai; ar vykdomos bylos trynimą galima atidėti.
+- [ ] Privatumo pranešimas ir duomenų valdytojo kontaktai – reikia juridinio asmens.
+

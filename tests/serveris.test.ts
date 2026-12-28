@@ -102,4 +102,17 @@ describe('sąsajos serverio režimas', () => {
   it('nepasiekus serverio pasako aiškiai', async () => {
     await expect(new ServerioPaslauga(atmintine(), 'http://127.0.0.1:1').tiekejai()).rejects.toThrow(/Nepavyko pasiekti serverio/);
   });
+
+  it('klientas ištrina bylą: serveryje jos nebėra, raktas pamirštamas', async () => {
+    const ka = atmintine();
+    const klientas = new ServerioPaslauga(ka, baze);
+    const b = await klientas.sukurtiByla({
+      klientas: { vardas: 'Trinamas', telefonas: '' }, automobilis: { valstybinisNr: 'DEL 1', marke: 'M', modelis: 'N' },
+      miestas: 'Kaunas', specializacija: 'stabdziai', aprasymas: 'x', nuotraukos: [],
+    });
+    expect(await klientas.istrintiDuomenis(b.id)).toBe('istrinti');
+    expect(await saugykla.byla(b.id)).toBeUndefined();
+    expect(klientas.klientoRaktai()).toEqual({});
+    expect(await klientas.klientoBylos()).toEqual([]);
+  });
 });

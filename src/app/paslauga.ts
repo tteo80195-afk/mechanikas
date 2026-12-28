@@ -1,6 +1,7 @@
 import type { Saugykla } from '../data/saugykla';
 import { arPatikrinta, matoLentoje, MIESTAI } from '../domain/atranka';
 import * as byla from '../domain/byla';
+import { nuasmeninti, trynimoBudas, type TrynimoBudas } from '../domain/duomenys';
 import { faktai } from '../domain/faktai';
 import { naujasId, reikia } from '../domain/pagalbines';
 import type { Byla, Patikrinimas, Tiekejas } from '../domain/tipai';
@@ -28,8 +29,17 @@ export class Paslauga {
   }
 
   /* Naršyklės režime visos bylos yra vienoje vietoje – vaizdai atsirenka patys. */
-  klientoBylos(): Promise<Byla[]> {
-    return this.bylos();
+  async klientoBylos(): Promise<Byla[]> {
+    return (await this.bylos()).filter((b) => !b.nuasmeninta);
+  }
+
+  /** Kliento prašymu: nesutarta byla ištrinama, užbaigta – nuasmeninama, vykdoma – neliečiama. */
+  async istrintiDuomenis(bylaId: string): Promise<TrynimoBudas> {
+    const b = await this.byla(bylaId);
+    const budas = trynimoBudas(b);
+    if (budas === 'istrinti') await this.s.trintiByla(b);
+    else await this.s.nuasmenintiByla(nuasmeninti(b, this.laikrodis()), byla.bylosNuotraukos(b));
+    return budas;
   }
   async lentosBylos(tiekejasId: string): Promise<Byla[]> {
     const t = await this.tiekejas(tiekejasId);
