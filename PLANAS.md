@@ -59,6 +59,14 @@ Pirmame etape paruošiamos tik sąsajos ir aprašas `docs/INTEGRACIJOS.md`:
 - [x] Patikra telefono ekrane 360×640
 - [x] GitHub repozitorija „mechanikas“
 
+## Padaryta po 1 etapo
+
+- [x] Kliento duomenų eksportas, trynimas ar nuasmeninimas, atsarginė kopija ([docs/DUOMENYS.md](docs/DUOMENYS.md))
+- [x] Garantinis kreipinys po užbaigto darbo: klientas praneša, servisas atsako, viskas byloje
+- [x] Įdiegiama telefone, naršyklės režimu veikia be ryšio
+- [x] Aiški žyma „Laukia jūsų patvirtinimo“
+- [x] Serverio ir sąsajos saugumo bei prieinamumo patikros
+
 ## Prototipo sprendimai (pakeiskite, jei netinka)
 
 - „Patvirtina telefonu“ suprasta kaip patvirtinimas mygtuku telefono ekrane, matant sumą. SMS kodas ar parašas – vėlesniame etape.
@@ -67,6 +75,8 @@ Pirmame etape paruošiamos tik sąsajos ir aprašas `docs/INTEGRACIJOS.md`:
 - Patvirtinimo reikia ir mažinant darbo apimtį (išbraukta eilutė, mažesnis kiekis ar valandos), nuotraukos nereikia. Iš karto, be patvirtinimo, pritaikomas tik kainos ar įkainio sumažinimas (ir paankstinta data).
 - Atstumas skaičiuojamas tiesia linija tarp miestų centrų.
 - Užbaigimo laiką įrašo sistema, ne servisas.
+- Garantinį kreipinį uždaro tik klientas. Pranešti galima ir pasibaigus serviso nurodytam terminui (programa nesprendžia, ar garantija taikoma).
+  Vienu metu – vienas atviras kreipinys byloje.
 - Visos sumos saugomos centais (sveikais skaičiais).
 
 ## Patikrinti prieš paleidžiant (teisiniai ir faktiniai klausimai)

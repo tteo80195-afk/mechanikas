@@ -10,6 +10,7 @@ Tai prototipo aprašas, ne privatumo politika. Visi teisiniai teiginiai – **pa
 | VIN | Kaip ir numeris |
 | Gedimo aprašymas ir nuotraukos | Tiekėjams, kuriems byla rodoma darbų lentoje |
 | Įrodymų nuotraukos, rida, dalių numeriai | Klientui ir darbą atliekančiam tiekėjui |
+| Garantinis kreipinys, jo nuotraukos ir žinutės | Klientui ir darbą atlikusiam tiekėjui |
 | Komentaras ir tiekėjo atsakymas | Viešai, be vardo ir automobilio duomenų |
 
 Nuotraukose gali būti veidų, dokumentų ar numerių. Serveris pašalina nuotraukos metaduomenis (vietą, aparatą), bet ne tai, kas matyti vaizde.
@@ -24,7 +25,7 @@ Nuotraukose gali būti veidų, dokumentų ar numerių. Serveris pašalina nuotra
 - **Atsisiųsti bylos duomenis** (bylos apačioje, „Mano duomenys“): visa byla su nuotraukomis, JSON.
 - **Ištrinti bylą**, kol darbas nesutartas: dingsta byla, nuotraukos, gautos sąmatos, raktai ir neišsiųsti pranešimai.
 - **Ištrinti asmens duomenis** užbaigtoje byloje: dingsta vardas, telefonas, numeris, VIN, laisvas tekstas,
-  komentaras, nuotraukos ir žurnalas. Lieka eilučių pavadinimai, sumos, datos, rida, dalių numeriai ir garantijos sąlygos,
+  komentaras, garantiniai kreipiniai, nuotraukos ir žurnalas. Lieka eilučių pavadinimai, sumos, datos, rida, dalių numeriai ir garantijos sąlygos,
   nes iš jų skaičiuojami tiekėjo faktai ir jie yra tiekėjo atlikto darbo įrašas (**patikrinti**, ar to pakanka ir ar leidžiama).
 - **Vykdomos** bylos ištrinti negalima, kol darbas neužbaigtas (**patikrinti**).
 - Naršyklės režime – visų duomenų **atsarginė kopija ir atkūrimas**.

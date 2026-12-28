@@ -6,6 +6,35 @@ nuotraukas, galutinės sumos palyginimą, garantiją ir suvestinę ginčui. Plan
 
 > Prototipas. Visi tiekėjai su žyma **DEMO** yra išgalvoti. Teisiniai klausimai pažymėti „patikrinti“.
 
+## Kaip atrodo
+
+| Pradžia | Sąmata klientui | Papildomas darbas |
+|---|---|---|
+| <img src="docs/ekranai/pradzia.png" width="240" alt="Pradinis puslapis"> | <img src="docs/ekranai/samata-klientui.png" width="240" alt="Gauta sąmata laukia patvirtinimo"> | <img src="docs/ekranai/pakeitimas-klientui.png" width="240" alt="Papildomo darbo prašymas su nuotrauka ir skirtumu"> |
+| **Garantijos kortelė** | **Garantinis kreipinys** | **Suvestinė ginčui** |
+| <img src="docs/ekranai/garantijos-kortele.png" width="240" alt="Garantijos kortelė"> | <img src="docs/ekranai/garantinis-kreipinys.png" width="240" alt="Garantinis kreipinys"> | <img src="docs/ekranai/suvestine.png" width="240" alt="Įrodymų suvestinė"> |
+
+## Kas veikia ir kas ne
+
+**Veikia:**
+
+- visas remonto bylos kelias: gedimas → sąmata → patvirtinimas → pakeitimai su nuotrauka → įrodymai → užbaigimas →
+  garantija → garantinis kreipinys → suvestinė ginčui;
+- antra nuomonė, dalių pasiūlymai, faktai apie tiekėją iš užbaigtų darbų;
+- žyma „Laukia jūsų patvirtinimo“ pradžios ekrane, sąraše ir byloje;
+- įdiegiama telefone ir naršyklės režimu veikia be ryšio;
+- kliento duomenų atsisiuntimas, trynimas ar nuasmeninimas, atsarginė kopija;
+- vietinis API serveris (SQLite, raktai, webhook) ir serverio režimas sąsajoje; `.ics`, CSV.
+
+**Neveikia (dar nėra):**
+
+- tikrų paskyrų ir prisijungimo – naršyklės režime tiekėjas pasirenkamas iš sąrašo;
+- SMS, el. laiškų ir „push“ pranešimų – apie naują sąmatą ar kreipinį sužinoma tik atidarius programą;
+- viešo serverio: duomenys tarp kliento ir serviso telefonų šiuo metu nekeliauja;
+- mokėjimų, VIN dekodavimo, dalių katalogų.
+
+Ko reikia, kad tai atsirastų – [docs/KO_REIKIA.md](docs/KO_REIKIA.md).
+
 ## Paleidimas
 
 Reikia [Node.js](https://nodejs.org) 22.13 ar naujesnio.
@@ -42,6 +71,7 @@ Viename naršyklės lange esate ir klientas, ir tiekėjas.
 6. **Servisas** → įrodymai → „Užbaigti darbą“.
 7. Antra nuomonė: iki patvirtinimo kliento byloje; atsakoma darbų lentoje kitu tiekėju.
 8. Byloje → „Įrodymų suvestinė ginčui“ → spausdinti arba išsaugoti PDF.
+9. Po užbaigimo: **Klientas** → byla → „Pranešti servisui apie gedimą“; **Servisas** → byla → atsakykite.
 
 ## Vietinis API serveris ir serverio režimas (nebūtina)
 
@@ -99,6 +129,15 @@ Visas srautas naršyklėje 360×640 ekrane (pirmą kartą reikia `npx playwright
 npm run e2e
 ```
 
+Šio puslapio ekrano kopijos atnaujinamos taip:
+
+```bash
+npm run ekranai
+```
+
+Įdiegimą ir veikimą be ryšio galima išbandyti tik su surinkta programa (`npm run build`, tada `npm run preview`)
+per `localhost` arba HTTPS.
+
 ## Sandara
 
 | Aplankas | Kas jame |
@@ -109,7 +148,7 @@ npm run e2e
 | `src/ui/` | kliento, darbų lentos, serviso ir suvestinės vaizdai |
 | `src/integrations/` | `.ics`, CSV, būsimų integracijų sąsajos |
 | `server/` | SQLite schema ir sluoksnis, API, webhook |
-| `docs/` | [INTEGRACIJOS](docs/INTEGRACIJOS.md), [KO_REIKIA](docs/KO_REIKIA.md), [openapi.yaml](docs/openapi.yaml) |
+| `docs/` | [INTEGRACIJOS](docs/INTEGRACIJOS.md), [DUOMENYS](docs/DUOMENYS.md), [KO_REIKIA](docs/KO_REIKIA.md), [openapi.yaml](docs/openapi.yaml) |
 
 ## Svarbiausi apribojimai
 
